@@ -67,3 +67,8 @@ The repository currently has a detector interface, state controller, and encrypt
 ## Previous Porcupine proposal superseded
 
 The earlier Porcupine proposal is superseded by this no-paid-AccessKey evaluation. Do not add Porcupine unless the project owner later changes the cost requirement.
+
+
+## Implementation gate
+
+See [JOKO-WAKE-WORD-TECHNICAL-DESIGN.md](JOKO-WAKE-WORD-TECHNICAL-DESIGN.md) for the verified Android-port API, custom Indonesian model requirements, microphone foreground-service constraints, privacy rules, state model, and POCO F7 acceptance tests. The adapter API is documented upstream, but dependency resolution, APK build, custom-model inference, and device behavior remain unverified. Do not expose wake-word mode as active until those gates pass.
