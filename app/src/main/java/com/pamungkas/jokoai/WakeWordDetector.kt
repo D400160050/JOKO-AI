@@ -1,12 +1,15 @@
 package com.pamungkas.jokoai
 
 /**
- * Contract for an on-device wake-word engine.
+ * Lifecycle contract for an on-device wake-word detector.
+ *
+ * The concrete openWakeWord Android implementation captures microphone audio
+ * internally. The owning foreground service controls this detector's lifecycle
+ * and must ensure no speech-recognition component is using the microphone at
+ * the same time.
  *
  * Implementations must process audio locally and must not upload or persist
- * microphone audio. The engine is not started by this interface; a dedicated
- * foreground microphone service will own the audio source after the user
- * explicitly enables the feature and grants RECORD_AUDIO permission.
+ * microphone audio.
  */
 interface WakeWordDetector {
     interface Listener {
@@ -14,31 +17,20 @@ interface WakeWordDetector {
         fun onDetectorError(message: String)
     }
 
-    /**
-     * Prepare the local model/resources. This must not begin microphone capture.
-     */
+    /** Load local models/resources without starting microphone capture. */
     fun prepare(listener: Listener)
 
-    /**
-     * Begin phrase detection using an audio source supplied by the owning
-     * foreground service. The concrete engine must document its audio format.
-     */
+    /** Begin local wake-word detection. Requires RECORD_AUDIO permission. */
     fun start()
 
-    /**
-     * Stop processing immediately and release active audio resources.
-     */
+    /** Stop microphone capture and audio processing. */
     fun stop()
 
-    /**
-     * Release model and native resources when the service is destroyed.
-     */
+    /** Release model and native resources when the owner is destroyed. */
     fun release()
 }
 
-/**
- * Stable internal event names used to connect the detector to the app.
- */
+/** Stable internal event name for the phrase this app is designed to detect. */
 object WakeWordEvents {
     const val PHRASE = "hai_joko"
 }
