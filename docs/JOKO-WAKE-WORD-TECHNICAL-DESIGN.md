@@ -90,3 +90,25 @@ Therefore the existing tap-to-talk path remains the working voice interaction. W
 - Upstream training and model project: https://github.com/dscripka/openWakeWord
 - Android microphone foreground-service requirements: https://developer.android.com/about/versions/14/changes/fgs-types-required
 - Android while-in-use restrictions: https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
+
+
+## 8. Runtime source audit — additional blockers
+
+Source reviewed from the upstream Android port (main branch, README and `OpenWakeWord.kt`):
+
+- The documented builder methods and callback API match the adapter's method calls.
+- `build()` only creates the wrapper. ONNX sessions are initialized later inside the background thread in `start()`; therefore the app's current `prepare()` method only checks that the classifier asset exists and builds the wrapper. It does **not** prove that ONNX models load successfully. Do not map this to a fully validated READY state.
+- The upstream `start()` implementation catches processing exceptions internally and logs them. It does not expose a structured error callback to the app for every initialization/audio failure. An AudioRecord initialization failure can return from the worker without a user-facing failure event. This is not sufficient for a reliable foreground service without an upstream fix or a maintained fork.
+- `stop()` joins the processing thread for up to 3 seconds. Service teardown and handoff to Android speech recognition must account for this and verify the thread has actually stopped before opening another microphone client.
+- The library README documents the runtime as API 26+ and the model input/output shapes, but this source audit is not a successful dependency-resolution or device-build test.
+
+### Required decision before service implementation
+
+Do not wire the current adapter into a production-style always-listening service yet. First do a small runtime spike in a disposable test Activity/build:
+1. Confirm JitPack resolves `com.github.msnilsen:openwakeword-android:0.1.0` with this project's Gradle/AGP/Kotlin versions.
+2. Confirm the AAR contains the mel and embedding assets expected by the source.
+3. Confirm the custom model can be loaded and the library reports initialization/audio errors in a way the app can observe.
+4. If errors remain log-only, maintain a small fork/patch that surfaces startup failure and confirms microphone-thread shutdown, or choose a runtime with observable lifecycle/error callbacks.
+5. Only after those checks, implement the microphone foreground service and user controls.
+
+This order prevents a notification from claiming "Listening" when model initialization or microphone capture silently failed.
