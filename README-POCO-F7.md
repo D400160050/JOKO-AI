@@ -30,3 +30,7 @@ The repository does not include `gradle-wrapper.jar`; if the wrapper reports tha
 The OpenAI API key is encrypted at rest with Android Keystore on this device. This is safer than plaintext preferences, but a key embedded in a client app is still extractable by a determined device owner or through a compromised device. For public distribution, route API requests through a backend and keep the provider key server-side.
 
 `targetSdk 33` is retained for this personal prototype's current permission flow. Review and update target SDK, foreground-service declarations, and Play policy requirements before publishing to Google Play.
+
+
+### v0.3.1 build fix
+- Fixed the API-key settings dialog context reference in `MainActivity.kt`: use `this@MainActivity` instead of the dialog-local `this` when reading the encrypted API key.

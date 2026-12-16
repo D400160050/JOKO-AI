@@ -168,7 +168,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val key = EditText(this).apply {
             hint = "OpenAI API key"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(SecureApiKey.read(this))
+            setText(SecureApiKey.read(this@MainActivity))
         }
         box.addView(key)
         box.addView(TextView(this).apply { text = "Profil suara (mengikuti suara bahasa Indonesia yang tersedia di HP)" })
