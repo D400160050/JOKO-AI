@@ -1,0 +1,31 @@
+workflows:
+  joko-ai-android:
+    name: JOKO AI Android APK
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      vars:
+        PACKAGE_NAME: "com.pamungkas.jokoai"
+      java: 17
+    scripts:
+      - name: Check project files
+        script: |
+          ls -la
+          test -f settings.gradle
+          test -f app/build.gradle
+      - name: Generate Gradle Wrapper if missing
+        script: |
+          if [ ! -f ./gradlew ]; then
+            if command -v gradle >/dev/null 2>&1; then
+              gradle wrapper --gradle-version 8.9
+            else
+              echo "Gradle is not installed on this build image; cannot generate wrapper."
+              exit 1
+            fi
+          fi
+          chmod +x ./gradlew
+      - name: Build debug APK
+        script: |
+          ./gradlew --no-daemon clean assembleDebug
+    artifacts:
+      - app/build/outputs/apk/debug/*.apk

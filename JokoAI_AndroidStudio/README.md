@@ -1,30 +1,27 @@
-# JOKO AI – Android Studio starter project
+# JOKO AI – Android starter project
 
-This is a **starter source project**, not a compiled APK.
+Starter source project (not a prebuilt APK). Android package: `com.pamungkas.jokoai`.
 
-## Included in this prototype
-- Dark purple JOKO-CHAN screen using the supplied character image.
-- Text chat UI with OpenAI Chat Completions API (`gpt-4o-mini`).
-- Speech-to-text through Android's speech recognizer (manual tap; not wake-word).
-- Text-to-speech response.
-- Voice and text mode toggles.
+## Build with Codemagic
+1. Upload the contents of this project folder to the root of your GitHub repository (not the ZIP itself).
+2. Ensure `codemagic.yaml` is at repository root.
+3. In Codemagic, add/select this repository and start the `JOKO AI Android APK` workflow.
+4. Download the APK from the build artifacts after a successful build.
+
+The workflow attempts to generate the Gradle wrapper using the Gradle installation on the build machine if `gradlew` is absent. If the build image does not provide the `gradle` command, the workflow will stop and the wrapper must be generated in Android Studio or another Gradle environment.
+
+## Prototype features
+- JOKO-CHAN character image and basic chat interface.
+- OpenAI Chat Completions API (`gpt-4o-mini`).
+- Manual speech recognition and Android text-to-speech.
+- Voice/text mode toggles.
 - Basic floating character overlay service.
 
-## Not implemented yet
-- Always-listening “Hey Joko” wake word.
-- Reliable 3D animated model / rig / expressions (the supplied art is a 2D image).
-- Character-specific cloned voices; voice selection uses voices installed on the phone.
-- Secure production backend for API keys, conversation history sync, robust lifecycle/restart controls.
-- Full Android 15/HyperOS device testing.
+## Not implemented / limitations
+- Always-on “Hey Joko” wake word.
+- Real rigged 3D character animation.
+- Secure production backend for API keys and chat synchronization.
+- Full device testing on Poco F7 / HyperOS.
 
-## Build
-Open this folder in Android Studio (recent version), allow Gradle sync, then Build > Build Bundle(s) / APK(s) > Build APK(s).
-
-## Setup
-1. Install the APK on your own device.
-2. Open Settings in JOKO and enter your OpenAI API key.
-3. Enable microphone permission for speech input.
-4. Tap “Tampilkan JOKO mengambang” and grant “Display over other apps”.
-
-## Important
-The API key entered in this prototype is stored locally in app preferences and is not suitable for a public release. For production, route requests through a private backend. API usage may incur separate charges. The app does not listen for a wake word in the background.
+## API key safety
+Do not commit a real OpenAI API key to GitHub. The prototype stores the key locally in app preferences; this is not suitable for a production release. API usage may incur separate charges.
