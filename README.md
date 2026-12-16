@@ -1,27 +1,39 @@
-# JOKO AI – Android starter project
+# JOKO AI — Android project
 
-Starter source project (not a prebuilt APK). Android package: `com.pamungkas.jokoai`.
+Android package: `com.pamungkas.jokoai`  
+Version: `0.2`  
+Minimum Android: 8.0 (API 26)
 
-## Build with Codemagic
-1. Upload the contents of this project folder to the root of your GitHub repository (not the ZIP itself).
-2. Ensure `codemagic.yaml` is at repository root.
-3. In Codemagic, add/select this repository and start the `JOKO AI Android APK` workflow.
-4. Download the APK from the build artifacts after a successful build.
+## Open and build
 
-The workflow attempts to generate the Gradle wrapper using the Gradle installation on the build machine if `gradlew` is absent. If the build image does not provide the `gradle` command, the workflow will stop and the wrapper must be generated in Android Studio or another Gradle environment.
+1. Extract this folder and open `JokoAI_AndroidStudio` in Android Studio.
+2. Install Android SDK Platform 35 and use JDK 17.
+3. Allow Gradle to sync. On first command-line build, `gradlew` downloads Gradle 8.9 if a system Gradle or official wrapper JAR is not available.
+4. Build with **Build > Build Bundle(s) / APK(s) > Build APK(s)**, or run `./gradlew assembleDebug` (Windows: `gradlew.bat assembleDebug`).
+5. Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Prototype features
-- JOKO-CHAN character image and basic chat interface.
-- OpenAI Chat Completions API (`gpt-4o-mini`).
-- Manual speech recognition and Android text-to-speech.
-- Voice/text mode toggles.
-- Basic floating character overlay service.
+The Codemagic workflow in `codemagic.yaml` builds the same debug APK.
 
-## Not implemented / limitations
-- Always-on “Hey Joko” wake word.
-- Real rigged 3D character animation.
-- Secure production backend for API keys and chat synchronization.
-- Full device testing on Poco F7 / HyperOS.
+## Features
 
-## API key safety
-Do not commit a real OpenAI API key to GitHub. The prototype stores the key locally in app preferences; this is not suitable for a production release. API usage may incur separate charges.
+- Original JOKO-CHAN character and purple chat interface.
+- OpenAI Chat Completions integration using `gpt-4o-mini`.
+- Indonesian speech recognition and Android text-to-speech.
+- Voice and chat visibility toggles.
+- Local chat-history persistence.
+- Draggable floating character overlay with an on-screen close control and notification stop action.
+- More useful API/network error messages and request-state handling.
+
+## First run
+
+Open **Pengaturan**, enter your OpenAI API key, and save. The key is stored in the app's private SharedPreferences on the device. Chat requests are sent to OpenAI over HTTPS. API usage may incur charges. Speech recognition availability and TTS voices depend on the Android device and installed language packs.
+
+## Security and release notes
+
+This is a more complete local prototype, not a production-hardened public release. A key stored on a user's device can be extracted from a compromised device or modified app. For public distribution, put the OpenAI key behind an authenticated backend, add rate limits and abuse controls, and avoid shipping a shared secret in the APK. Do not commit personal API keys to source control.
+
+The project has not been tested on every device or Android skin. Verify overlay permission, microphone permission, speech recognition, and TTS on the target phone. The floating companion requires the user to grant **Display over other apps** permission.
+
+
+## POCO F7
+See [README-POCO-F7.md](README-POCO-F7.md) for the HyperOS 2.0.204.0 setup guide and build notes.

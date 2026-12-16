@@ -1,26 +1,23 @@
-
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
 }
-
 android {
     namespace 'com.pamungkas.jokoai'
     compileSdk 35
-
     defaultConfig {
         applicationId 'com.pamungkas.jokoai'
         minSdk 26
+        // Tuned for sideloaded use on POCO F7 / HyperOS 2.0.204.0.
+        // Keep targetSdk 33 for this prototype's existing permission flow; review before Play release.
         targetSdk 33
-        versionCode 1
-        versionName '0.1-prototype'
+        versionCode 3
+        versionName '0.3-poco-f7'
     }
-
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-
     kotlinOptions {
         jvmTarget = '17'
     }
