@@ -25,6 +25,7 @@ STEPS = [
     "build_joko_face_controls.py",
     "refine_joko_visuals.py",
     "bind_joko_detail_pass.py",
+    "animate_joko_hair.py",
     "smooth_joko_surfaces.py",
 ]
 
