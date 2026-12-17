@@ -30,6 +30,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var voiceOn = true
     private var chatOn = true
     private var requestInProgress = false
+    private var mainCharacterRenderer: CharacterRenderer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +63,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             contentDescription = "Karakter JOKO-CHAN"
         }
         base.addView(character, LinearLayout.LayoutParams(-1, 0, 2f))
+        mainCharacterRenderer = ImageCharacterRenderer().also { it.attach(character) }
 
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val voiceButton = Button(this).apply {
@@ -252,6 +254,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setCharacterState(CharacterState.IDLE)
                 }
             } catch (e: Exception) {
+                setCharacterState(CharacterState.IDLE)
                 addBubble("JOKO-CHAN: Tidak dapat terhubung. Periksa internet dan konfigurasi API. (${e.localizedMessage ?: "kesalahan tidak diketahui"})")
             } finally {
                 connection?.disconnect()
@@ -280,10 +283,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 77 && resultCode == RESULT_OK) {
-            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) { addBubble("Kamu: $spoken"); askAI(spoken) }
-            else setCharacterState(CharacterState.IDLE)
+        if (requestCode == 77) {
+            if (resultCode == RESULT_OK) {
+                val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) { addBubble("Kamu: $spoken"); askAI(spoken) }
+                else setCharacterState(CharacterState.IDLE)
+            } else {
+                setCharacterState(CharacterState.IDLE)
+            }
         }
     }
 
@@ -314,6 +321,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun setCharacterState(state: CharacterState) {
+        mainCharacterRenderer?.setState(state)
         if (!prefs.getBoolean("companion_enabled", false)) return
         val intent = Intent(this, CompanionService::class.java).apply {
             action = CompanionService.ACTION_SET_STATE
@@ -353,6 +361,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        mainCharacterRenderer?.dispose()
+        mainCharacterRenderer = null
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
         super.onDestroy()
     }
