@@ -174,6 +174,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setText(SecureApiKey.read(this@MainActivity))
         }
         box.addView(key)
+        box.addView(TextView(this).apply { text = "Gunakan API key Gemini dari Google AI Studio. Pilih proyek Free Tier dan jangan aktifkan billing jika ingin tetap gratis." })
         box.addView(TextView(this).apply { text = "Profil suara (mengikuti suara bahasa Indonesia yang tersedia di HP)" })
         val voices = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -181,7 +182,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setSelection(prefs.getInt("voice_profile", 0).coerceIn(0, 2))
         }
         box.addView(voices)
-        AlertDialog.Builder(this).setTitle("Pengaturan JOKO").setView(box)
+        AlertDialog.Builder(this).setTitle("Pengaturan JOKO • Gemini").setView(box)
             .setPositiveButton("Simpan") { _, _ ->
                 try {
                     SecureApiKey.write(this, key.text.toString().trim())
@@ -220,7 +221,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         thread(name = "joko-gemini-request") {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent").openConnection() as HttpURLConnection).apply {
+                connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20000
                     readTimeout = 45000
