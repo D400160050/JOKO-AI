@@ -135,6 +135,8 @@ print("JOKO-CHAN blockout scene created. This is a primitive scaffold, not a fin
 # These animate only the scaffold bones; meshes are intentionally NOT weighted.
 # Facial blink/mouth animation waits for a proper facial rig.
 # ---------------------------------------------------------------------------
+created_actions = []
+
 def make_pose_action(name, frames, loop=False):
     bpy.context.view_layer.objects.active = arm_obj
     bpy.ops.object.mode_set(mode='POSE')
@@ -152,6 +154,7 @@ def make_pose_action(name, frames, loop=False):
     action = arm_obj.animation_data.action
     # Looping is selected by the Android animation controller at runtime.
     action["loop_hint"] = bool(loop)
+    created_actions.append(action)
     bpy.ops.object.mode_set(mode='OBJECT')
     return action
 
@@ -176,6 +179,15 @@ make_pose_action("wake_reaction", [
     (5, {"root": (math.radians(-3), 0, 0), "head": (math.radians(4), 0, 0)}),
     (10, {"root": (0, 0, 0), "head": (0, 0, 0)}),
 ], loop=False)
+# Put each clip on its own NLA track so glTF export can include all actions.
+# The clips are still scaffold-only until mesh skinning and facial controls exist.
+arm_obj.animation_data.action = None
+for clip in created_actions:
+    track = arm_obj.animation_data.nla_tracks.new()
+    track.name = clip.name
+    strip = track.strips.new(clip.name, int(clip.frame_range[0]), clip)
+    strip.name = clip.name
+
 # Return to object mode and neutral pose in the saved startup scene.
 bpy.context.view_layer.objects.active = arm_obj
 bpy.ops.object.mode_set(mode='POSE')
