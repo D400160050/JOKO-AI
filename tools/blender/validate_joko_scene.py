@@ -95,6 +95,7 @@ hair_locks = [
 ]
 check(len(hair_locks) >= 2, "side hair locks are weighted to independent hair bones")
 
+check("JOKO_Hair_Sway" in get_action_names(main), "hair sway animation exists")
 warnings.append("Rigid per-part weights are blockout-only, not smooth production skinning.")
 warnings.append("Facial shape keys are primitive placeholders; inspect blink and mouth in viewport.")
 warnings.append("Animation actions must be played and visually checked before GLB export.")
