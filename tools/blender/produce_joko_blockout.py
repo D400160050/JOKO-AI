@@ -22,6 +22,7 @@ STEPS = [
     "bind_joko_blockout.py",
     "build_robot_cat_rig.py",
     "build_joko_face_controls.py",
+    "refine_joko_visuals.py",
 ]
 
 def run_step(filename):
