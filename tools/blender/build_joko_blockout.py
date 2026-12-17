@@ -138,6 +138,8 @@ print("JOKO-CHAN blockout scene created. This is a primitive scaffold, not a fin
 def make_pose_action(name, frames, loop=False):
     bpy.context.view_layer.objects.active = arm_obj
     bpy.ops.object.mode_set(mode='POSE')
+    # Each clip must own a distinct action; otherwise keyframes overwrite/merge.
+    arm_obj.animation_data.action = bpy.data.actions.new(name)
     for pb in arm_obj.pose.bones:
         pb.rotation_mode = 'XYZ'
     for frame, pose_values in frames:
@@ -148,12 +150,8 @@ def make_pose_action(name, frames, loop=False):
             pb.rotation_euler = rotation
             pb.keyframe_insert(data_path="rotation_euler", frame=frame, group=bone_name)
     action = arm_obj.animation_data.action
-    action.name = name
-    if loop:
-        for fc in action.fcurves:
-            mod = fc.modifiers.new(type='CYCLES')
-            mod.mode_before = 'REPEAT'
-            mod.mode_after = 'REPEAT'
+    # Looping is selected by the Android animation controller at runtime.
+    action["loop_hint"] = bool(loop)
     bpy.ops.object.mode_set(mode='OBJECT')
     return action
 
@@ -165,7 +163,7 @@ make_pose_action("idle", [
 ], loop=True)
 make_pose_action("listen", [
     (1, {"head": (0, 0, 0)}),
-    (12, {"head": (math.radians(-5), 0, math.radians(4)}),
+    (12, {"head": (math.radians(-5), 0, math.radians(4))}),
     (24, {"head": (0, 0, 0)}),
 ], loop=True)
 make_pose_action("speak", [
