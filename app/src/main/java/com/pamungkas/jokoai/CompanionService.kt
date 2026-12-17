@@ -12,6 +12,8 @@ import android.widget.*
 class CompanionService : Service() {
     private var windowManager: WindowManager? = null
     private var overlay: View? = null
+    private var characterRenderer: CharacterRenderer? = null
+    private var characterStateController: CharacterStateController? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -51,11 +53,9 @@ class CompanionService : Service() {
             setTextColor(0xFFFFFFFF.toInt()); setPadding(8, 2, 8, 2)
             setOnClickListener { stopSelf() }
         }
-        val image = ImageView(this).apply {
-            setImageResource(R.drawable.joko_character)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "JOKO-CHAN, tekan silang untuk menutup"
-        }
+        val image = ImageView(this)
+        characterRenderer = ImageCharacterRenderer().also { it.attach(image) }
+        characterStateController = CharacterStateController { state -> characterRenderer?.setState(state) }
         container.addView(close, LinearLayout.LayoutParams(-1, -2))
         container.addView(image, LinearLayout.LayoutParams(-1, 0, 1f))
         overlay = container
@@ -90,9 +90,16 @@ class CompanionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_SET_STATE -> {
+                val stateName = intent.getStringExtra(EXTRA_STATE)
+                val next = runCatching { CharacterState.valueOf(stateName ?: "IDLE") }.getOrDefault(CharacterState.IDLE)
+                characterStateController?.setState(next)
+            }
         }
         return START_STICKY
     }
@@ -105,11 +112,18 @@ class CompanionService : Service() {
     override fun onDestroy() {
         try { overlay?.let { windowManager?.removeView(it) } } catch (_: Exception) { }
         overlay = null
+        characterRenderer?.dispose()
+        characterRenderer = null
+        characterStateController = null
         stopForeground(true)
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    companion object { private const val ACTION_STOP = "com.pamungkas.jokoai.STOP_COMPANION" }
+    companion object {
+        private const val ACTION_STOP = "com.pamungkas.jokoai.STOP_COMPANION"
+        const val ACTION_SET_STATE = "com.pamungkas.jokoai.SET_CHARACTER_STATE"
+        const val EXTRA_STATE = "character_state"
+    }
 }
