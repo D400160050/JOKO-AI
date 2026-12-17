@@ -23,6 +23,7 @@ STEPS = [
     "build_robot_cat_rig.py",
     "build_joko_face_controls.py",
     "refine_joko_visuals.py",
+    "bind_joko_detail_pass.py",
 ]
 
 def run_step(filename):
