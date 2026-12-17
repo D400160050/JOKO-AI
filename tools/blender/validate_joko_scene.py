@@ -84,6 +84,17 @@ detail_robot = [
 ]
 check(len(detail_robot) >= 1, "robot-cat decorative details attached to companion rig")
 
+hair_bones = main.data.bones if main and main.type == "ARMATURE" else {}
+check("hair.L" in hair_bones and "hair.R" in hair_bones,
+      "independent left/right hair bones exist")
+hair_locks = [
+    o for o in bpy.context.scene.objects if o.type == "MESH"
+    and o.name.startswith("Layered_Hair_Lock")
+    and any(m.type == "ARMATURE" and m.object == main for m in o.modifiers)
+    and any(g.name in ("hair.L", "hair.R") for g in o.vertex_groups)
+]
+check(len(hair_locks) >= 2, "side hair locks are weighted to independent hair bones")
+
 warnings.append("Rigid per-part weights are blockout-only, not smooth production skinning.")
 warnings.append("Facial shape keys are primitive placeholders; inspect blink and mouth in viewport.")
 warnings.append("Animation actions must be played and visually checked before GLB export.")
