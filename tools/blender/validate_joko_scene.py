@@ -1,0 +1,78 @@
+"""Validate the generated JOKO-CHAN blockout scene inside Blender.
+
+Run:
+  blender --background joko_chan_blockout.blend --python tools/blender/validate_joko_scene.py
+
+Returns a non-zero exit code if required scene elements are absent.
+This is structural validation only; it cannot replace visual/deformation QA.
+"""
+import bpy
+import sys
+
+errors = []
+warnings = []
+
+def check(condition, message):
+    if condition:
+        print("PASS:", message)
+    else:
+        errors.append(message)
+        print("FAIL:", message)
+
+def get_action_names(rig):
+    if not rig or not rig.animation_data:
+        return set()
+    return {
+        strip.action.name
+        for track in rig.animation_data.nla_tracks
+        for strip in track.strips
+        if strip.action
+    }
+
+main = bpy.data.objects.get("JOKO_Rig")
+robot = bpy.data.objects.get("RobotCat_Rig")
+check(main is not None and main.type == "ARMATURE", "main JOKO_Rig exists")
+check(robot is not None and robot.type == "ARMATURE", "RobotCat_Rig exists")
+
+for name in ("Eye_White", "Eye_White.001"):
+    eye = bpy.data.objects.get(name)
+    check(
+        eye is not None and eye.type == "MESH" and eye.data.shape_keys is not None
+        and eye.data.shape_keys.key_blocks.get("Blink") is not None,
+        name + " has Blink shape key",
+    )
+
+mouth = bpy.data.objects.get("Mouth_Control")
+mouth_keys = set(mouth.data.shape_keys.key_blocks.keys()) if mouth and mouth.data.shape_keys else set()
+check("Mouth_Open" in mouth_keys, "mouth has Mouth_Open shape key")
+check("Smile" in mouth_keys, "mouth has Smile shape key")
+
+for clip in ("idle", "listen", "speak", "wake_reaction"):
+    check(clip in get_action_names(main), "main animation " + clip + " exists")
+for clip in ("robot_idle", "robot_happy", "robot_sleep"):
+    check(clip in get_action_names(robot), "robot animation " + clip + " exists")
+
+main_bound = [
+    obj for obj in bpy.context.scene.objects if obj.type == "MESH"
+    and any(mod.type == "ARMATURE" and mod.object == main for mod in obj.modifiers)
+]
+check(len(main_bound) >= 10, "at least 10 character mesh parts bound to main rig")
+
+robot_bound = [
+    obj for obj in bpy.context.scene.objects if obj.type == "MESH"
+    and any(mod.type == "ARMATURE" and mod.object == robot for mod in obj.modifiers)
+]
+check(len(robot_bound) >= 4, "robot companion mesh parts bound to robot rig")
+
+warnings.append("Rigid per-part weights are blockout-only, not smooth production skinning.")
+warnings.append("Facial shape keys are primitive placeholders; inspect blink and mouth in viewport.")
+warnings.append("Animation actions must be played and visually checked before GLB export.")
+warnings.append("Approved reference turnaround comparison has not been performed.")
+
+print("\\nWARNINGS:")
+for item in warnings:
+    print("-", item)
+print("\\nRESULT:", "PASS" if not errors else "FAIL")
+if errors:
+    print("Errors:", len(errors))
+    raise SystemExit(1)
