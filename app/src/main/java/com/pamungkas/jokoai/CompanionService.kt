@@ -72,6 +72,7 @@ class CompanionService : Service() {
             private var startY = 0f
             private var originalX = 0
             private var originalY = 0
+            private var moved = false
             override fun onTouch(view: View, event: MotionEvent): Boolean {
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
@@ -80,11 +81,22 @@ class CompanionService : Service() {
                         return true
                     }
                     MotionEvent.ACTION_MOVE -> {
+                        if (kotlin.math.abs(event.rawX - startX) > 12f || kotlin.math.abs(event.rawY - startY) > 12f) moved = true
                         params.x = originalX - (event.rawX - startX).toInt()
                         params.y = originalY + (event.rawY - startY).toInt()
                         try { windowManager?.updateViewLayout(container, params) } catch (_: Exception) { }
                         return true
                     }
+                    MotionEvent.ACTION_UP -> {
+                        if (!moved) {
+                            val open = Intent(this@CompanionService, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            }
+                            startActivity(open)
+                        }
+                        return true
+                    }
+                    MotionEvent.ACTION_CANCEL -> return true
                 }
                 return false
             }
