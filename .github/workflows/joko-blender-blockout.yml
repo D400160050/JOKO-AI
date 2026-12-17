@@ -30,7 +30,11 @@ jobs:
       - name: Validate generated scene
         run: blender --background joko_chan_blockout.blend --python tools/blender/validate_joko_scene.py
 
-      - name: Upload blockout and QA report
+      - name: Render neutral blockout preview
+        run: blender --background joko_chan_blockout.blend --render-frame 1
+
+      - name: Upload blockout, QA report, and preview
+
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -38,5 +42,6 @@ jobs:
           path: |
             joko_chan_blockout.blend
             joko_blockout_qa.txt
+            joko_blockout_preview.png
           if-no-files-found: warn
           retention-days: 7
