@@ -28,7 +28,7 @@ def run_step(filename):
     path = BLENDER_DIR / filename
     if not path.is_file():
         raise RuntimeError("Missing pipeline step: " + str(path))
-    print("\\n=== JOKO PIPELINE:", filename, "===")
+    print("\n=== JOKO PIPELINE:", filename, "===")
     runpy.run_path(str(path), run_name="__main__")
 
 for step in STEPS:
@@ -91,9 +91,9 @@ report.append("Smooth deformation QA: NOT DONE")
 report.append("GLB release export: BLOCKED until production skinning and review")
 
 report_path = ROOT / "joko_blockout_qa.txt"
-report_path.write_text("\\n".join(report) + "\\n", encoding="utf-8")
+report_path.write_text("\n".join(report) + "\n", encoding="utf-8")
 blend_path = ROOT / "joko_chan_blockout.blend"
 bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
-print("\\n".join(report))
+print("\n".join(report))
 print("Saved scene:", blend_path)
 print("Saved QA report:", report_path)
