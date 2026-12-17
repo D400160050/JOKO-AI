@@ -22,8 +22,9 @@ STEPS = [
     "add_joko_hair_bones.py",
     "bind_joko_blockout.py",
     "build_robot_cat_rig.py",
-    "build_joko_face_controls.py",
+    # Create Eye_Sparkle meshes before the face-control script requires them.
     "refine_joko_visuals.py",
+    "build_joko_face_controls.py",
     "bind_joko_detail_pass.py",
     "animate_joko_hair.py",
     "smooth_joko_surfaces.py",
@@ -33,7 +34,7 @@ def run_step(filename):
     path = BLENDER_DIR / filename
     if not path.is_file():
         raise RuntimeError("Missing pipeline step: " + str(path))
-    print("\n=== JOKO PIPELINE:", filename, "===")
+    print("\\n=== JOKO PIPELINE:", filename, "===")
     runpy.run_path(str(path), run_name="__main__")
 
 for step in STEPS:
@@ -85,7 +86,6 @@ if robot_rig and robot_rig.animation_data:
 for clip in ("robot_idle", "robot_happy", "robot_sleep"):
     report.append("Robot clip " + clip + ": " + ("PASS" if clip in robot_clips else "FAIL"))
 
-# Count rigidly-bound mesh pieces separately from production-quality skinning.
 bound = [
     obj for obj in scene.objects if obj.type == "MESH" and
     any(mod.type == "ARMATURE" and mod.object == arm for mod in obj.modifiers)
@@ -96,9 +96,9 @@ report.append("Smooth deformation QA: NOT DONE")
 report.append("GLB release export: BLOCKED until production skinning and review")
 
 report_path = ROOT / "joko_blockout_qa.txt"
-report_path.write_text("\n".join(report) + "\n", encoding="utf-8")
+report_path.write_text("\\n".join(report) + "\\n", encoding="utf-8")
 blend_path = ROOT / "joko_chan_blockout.blend"
 bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
-print("\n".join(report))
+print("\\n".join(report))
 print("Saved scene:", blend_path)
 print("Saved QA report:", report_path)
