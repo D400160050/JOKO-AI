@@ -31,6 +31,7 @@ eye_meshes = (
     "Eye_Iris", "Eye_Iris.001",
     "Eye_Pupil", "Eye_Pupil.001",
     "Eye_Glint", "Eye_Glint.001",
+    "Eye_Sparkle", "Eye_Sparkle.001",
 )
 for name in eye_meshes:
     add_blink(require_mesh(name))
