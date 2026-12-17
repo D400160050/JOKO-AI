@@ -20,8 +20,12 @@ def mat(name, color, metallic=0.0, emission=0.0):
     bs.inputs["Metallic"].default_value = metallic
     bs.inputs["Roughness"].default_value = 0.38
     if emission:
-        bs.inputs["Emission Color"].default_value = (*color, 1.0)
-        bs.inputs["Emission Strength"].default_value = emission
+        emission_socket = bs.inputs.get("Emission Color") or bs.inputs.get("Emission")
+        if emission_socket is not None:
+            emission_socket.default_value = (*color, 1.0)
+        strength_socket = bs.inputs.get("Emission Strength")
+        if strength_socket is not None:
+            strength_socket.default_value = emission
     return m
 
 purple = mat("JOKO Deep Violet", (0.12, 0.035, 0.24), 0.25)
@@ -120,7 +124,9 @@ key=bpy.context.object; key.name="Key_Light"; key.data.energy=650; key.data.shap
 bpy.ops.object.light_add(type='AREA', location=(-3,1,3))
 fill=bpy.context.object; fill.name="Rim_Light"; fill.data.energy=400; fill.data.color=(0.25,0.35,1.0); fill.data.size=3
 scene=bpy.context.scene
-scene.render.engine='BLENDER_EEVEE_NEXT'
+# Blender 4.0 uses BLENDER_EEVEE; newer releases use BLENDER_EEVEE_NEXT.
+available_engines = {item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}
+scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in available_engines else "BLENDER_EEVEE"
 scene.render.resolution_x=900; scene.render.resolution_y=900; scene.render.resolution_percentage=100
 scene.render.image_settings.file_format='PNG'
 scene.render.filepath='//joko_blockout_preview.png'
