@@ -51,7 +51,10 @@ class CompanionService : Service() {
         val close = TextView(this).apply {
             text = "✕"; textSize = 18f; gravity = Gravity.END
             setTextColor(0xFFFFFFFF.toInt()); setPadding(8, 2, 8, 2)
-            setOnClickListener { stopSelf() }
+            setOnClickListener {
+                getSharedPreferences("joko", MODE_PRIVATE).edit().putBoolean("companion_enabled", false).apply()
+                stopSelf()
+            }
         }
         val image = ImageView(this)
         characterRenderer = ImageCharacterRenderer().also { it.attach(image) }
@@ -92,6 +95,7 @@ class CompanionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                getSharedPreferences("joko", MODE_PRIVATE).edit().putBoolean("companion_enabled", false).apply()
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -110,6 +114,7 @@ class CompanionService : Service() {
     }
 
     override fun onDestroy() {
+        getSharedPreferences("joko", MODE_PRIVATE).edit().putBoolean("companion_enabled", false).apply()
         try { overlay?.let { windowManager?.removeView(it) } } catch (_: Exception) { }
         overlay = null
         characterRenderer?.dispose()
