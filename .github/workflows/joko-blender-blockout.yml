@@ -1,0 +1,42 @@
+name: JOKO-CHAN Blender blockout
+
+on:
+  push:
+    branches:
+      - feature/joko-3d-wake-word-foundation
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-validate-blockout:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+
+      - name: Generate Blender blockout scene
+        run: blender --background --python tools/blender/produce_joko_blockout.py
+
+      - name: Validate generated scene
+        run: blender --background joko_chan_blockout.blend --python tools/blender/validate_joko_scene.py
+
+      - name: Upload blockout and QA report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: joko-chan-blender-blockout
+          path: |
+            joko_chan_blockout.blend
+            joko_blockout_qa.txt
+          if-no-files-found: warn
+          retention-days: 7
