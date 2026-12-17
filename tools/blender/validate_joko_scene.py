@@ -34,12 +34,17 @@ robot = bpy.data.objects.get("RobotCat_Rig")
 check(main is not None and main.type == "ARMATURE", "main JOKO_Rig exists")
 check(robot is not None and robot.type == "ARMATURE", "RobotCat_Rig exists")
 
-for name in ("Eye_White", "Eye_White.001"):
+for name in (
+    "Eye_White", "Eye_White.001",
+    "Eye_Iris", "Eye_Iris.001",
+    "Eye_Pupil", "Eye_Pupil.001",
+    "Eye_Glint", "Eye_Glint.001",
+):
     eye = bpy.data.objects.get(name)
     check(
         eye is not None and eye.type == "MESH" and eye.data.shape_keys is not None
         and eye.data.shape_keys.key_blocks.get("Blink") is not None,
-        name + " has Blink shape key",
+        name + " has coordinated Blink shape key",
     )
 
 mouth = bpy.data.objects.get("Mouth_Control")
