@@ -1,0 +1,111 @@
+"""Add a visual-detail pass to the JOKO-CHAN blockout.
+
+Adds layered hair ribbons, outfit panels, trims, face details, and robot-cat
+features. This remains an editable stylized blockout; inspect the render before
+calling it a production-ready character.
+"""
+import bpy
+import math
+from mathutils import Vector
+
+def material(name, color, metallic=0.0, emission=0.0, roughness=0.32):
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.diffuse_color = (*color, 1.0)
+    m.use_nodes = True
+    bs = m.node_tree.nodes.get("Principled BSDF")
+    if bs:
+        bs.inputs["Base Color"].default_value = (*color, 1.0)
+        bs.inputs["Metallic"].default_value = metallic
+        bs.inputs["Roughness"].default_value = roughness
+        if emission:
+            sock = bs.inputs.get("Emission Color") or bs.inputs.get("Emission")
+            if sock: sock.default_value = (*color, 1.0)
+            strength = bs.inputs.get("Emission Strength")
+            if strength: strength.default_value = emission
+    return m
+
+def uv(name, loc, scale, mat, seg=32, rings=20):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings, location=loc)
+    o=bpy.context.object; o.name=name; o.scale=scale
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if mat: o.data.materials.append(mat)
+    for poly in o.data.polygons: poly.use_smooth=True
+    return o
+
+def curve(name, points, mat, bevel=0.025, cyclic=False):
+    c=bpy.data.curves.new(name, "CURVE"); c.dimensions="3D"; c.bevel_depth=bevel
+    c.bevel_resolution=4; c.resolution_u=16
+    s=c.splines.new("BEZIER"); s.bezier_points.add(len(points)-1)
+    for bp, co in zip(s.bezier_points, points):
+        bp.co=co; bp.handle_left_type="AUTO"; bp.handle_right_type="AUTO"
+    s.use_cyclic_u=cyclic
+    o=bpy.data.objects.new(name,c); bpy.context.collection.objects.link(o)
+    if mat: o.data.materials.append(mat)
+    return o
+
+hair=material("JOKO Hair Violet Highlight",(0.19,0.055,0.34),0.22)
+hair_light=material("JOKO Hair Lavender Shine",(0.36,0.16,0.56),0.18)
+cyan=material("JOKO Cyan Glow",(0.02,0.72,0.95),0.2,2.0)
+violet=material("JOKO Violet Glow",(0.38,0.08,0.95),0.2,1.2)
+black=material("JOKO Graphite Outfit",(0.018,0.022,0.04),0.55)
+purple=material("JOKO Deep Violet",(0.12,0.035,0.24),0.3)
+skin=material("JOKO Warm Porcelain",(0.92,0.68,0.62))
+mouthmat=material("JOKO Face Detail",(0.20,0.045,0.12))
+silver=material("JOKO Tech Silver",(0.22,0.28,0.38),0.8)
+
+# Face details: subtle nose, cheek glow, and curved smile.
+uv("Nose_Soft",(0,-0.574,2.405),(0.035,0.022,0.026),skin,20,12)
+curve("Smile_Line",[(-0.065,-0.588,2.285),(0,-0.602,2.265),(0.065,-0.588,2.285)],mouthmat,0.012)
+for s in (-1,1):
+    uv("Cheek_Glow",(s*0.48,-0.515,2.37),(0.095,0.018,0.035),violet,24,12)
+    # Eye sparkle layers make the large violet eyes read clearly in the render.
+    uv("Eye_Sparkle",(s*0.255,-0.666,2.655),(0.027,0.014,0.04),cyan,16,10)
+
+# Layered long side locks, flowing behind the shoulders.
+for s in (-1,1):
+    for j in range(3):
+        x=s*(0.60+j*0.045)
+        z=2.45-j*0.10
+        strand=uv("Layered_Hair_Lock",(x,0.16+j*0.025,z),(0.105,0.16,0.68-j*0.06),hair if j%2==0 else hair_light)
+        strand.rotation_euler[1]=s*math.radians(8+j*5)
+    curve("Hair_Streak",[(s*0.70,-0.06,2.96),(s*0.76,-0.01,2.63),(s*0.70,0.00,2.28)],hair_light,0.018)
+
+# Headphone bridge and glowing center jewel.
+curve("Headphone_Arch",[(-0.68,0.06,2.72),(-0.52,0.04,3.12),(0,0.025,3.23),(0.52,0.04,3.12),(0.68,0.06,2.72)],black,0.075)
+uv("Headphone_Center_Jewel",(0,-0.035,3.20),(0.09,0.06,0.09),cyan)
+
+# Layered futuristic jacket, collar, waist belt, skirt panels, and trim.
+uv("Jacket_Core",(0,-0.015,1.58),(0.47,0.295,0.40),purple)
+for s in (-1,1):
+    curve("Jacket_Cyan_Seam",[(s*0.36,-0.275,1.83),(s*0.43,-0.265,1.58),(s*0.31,-0.25,1.35)],cyan,0.018)
+    uv("Shoulder_Pad",(s*0.45,-0.02,1.89),(0.22,0.25,0.15),black)
+    uv("Shoulder_Light",(s*0.48,-0.235,1.91),(0.075,0.025,0.045),violet)
+    uv("Glove_Cuff",(s*0.55,-0.01,1.28),(0.17,0.17,0.09),silver)
+uv("Collar_Left",(-0.16,-0.285,1.94),(0.13,0.055,0.16),black)
+uv("Collar_Right",(0.16,-0.285,1.94),(0.13,0.055,0.16),black)
+uv("Waist_Belt",(0,0,1.20),(0.43,0.27,0.09),black)
+uv("Belt_Buckle",(0,-0.275,1.20),(0.09,0.025,0.065),cyan)
+for s in (-1,1):
+    panel=uv("Skirt_Panel",(s*0.27,-0.015,1.06),(0.22,0.26,0.22),purple)
+    panel.rotation_euler[1]=s*math.radians(-12)
+    curve("Skirt_Edge",[(s*0.12,-0.22,1.19),(s*0.30,-0.235,1.02),(s*0.43,-0.16,0.91)],cyan,0.014)
+
+# Small tech details on boots and sleeves.
+for s in (-1,1):
+    uv("Boot_Ankle_Ring",(s*0.20,-0.05,0.60),(0.19,0.205,0.045),silver)
+    uv("Sleeve_Emblem",(s*0.49,-0.205,1.56),(0.055,0.025,0.055),cyan)
+
+# Robot cat: ears, paws, whiskers, tail, and a forehead status light.
+uv("RobotCat_Forehead_Light",(-1.25,-0.275,1.99),(0.055,0.025,0.035),violet)
+for s in (-1,1):
+    uv("RobotCat_Paw",(-1.25+s*0.23,-0.01,1.43),(0.13,0.17,0.10),silver)
+    curve("RobotCat_Whisker",[(-1.25+s*0.16,-0.285,1.70),(-1.25+s*0.29,-0.29,1.72),(-1.25+s*0.38,-0.25,1.74)],cyan,0.009)
+curve("RobotCat_Tail",[(-1.52,0.16,1.72),(-1.72,0.20,1.82),(-1.76,0.16,2.02)],silver,0.045)
+uv("RobotCat_TailTip",(-1.76,0.16,2.02),(0.07,0.07,0.07),cyan)
+
+# Floating holographic particles around the character.
+for i, (x,y,z) in enumerate([(-1.05,-0.25,2.65),(0.98,-0.18,2.92),(0.92,0.0,1.65),(-0.92,0.05,0.95)]):
+    uv("Holo_Particle_%02d"%i,(x,y,z),(0.045,0.045,0.045),cyan if i%2==0 else violet,16,10)
+
+bpy.context.scene["visual_detail_pass"] = "LAYERED BLOCKOUT DETAIL - VISUAL QA REQUIRED"
+print("JOKO visual detail pass added.")
