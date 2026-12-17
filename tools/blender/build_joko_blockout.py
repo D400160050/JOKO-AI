@@ -128,3 +128,60 @@ scene.world.color=(0.025,0.025,0.04)
 # Keep a clean default selection
 bpy.ops.object.select_all(action='DESELECT')
 print("JOKO-CHAN blockout scene created. This is a primitive scaffold, not a final rigged model.")
+
+
+# ---------------------------------------------------------------------------
+# Preview animation actions for the armature scaffold.
+# These animate only the scaffold bones; meshes are intentionally NOT weighted.
+# Facial blink/mouth animation waits for a proper facial rig.
+# ---------------------------------------------------------------------------
+def make_pose_action(name, frames, loop=False):
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.object.mode_set(mode='POSE')
+    for pb in arm_obj.pose.bones:
+        pb.rotation_mode = 'XYZ'
+    for frame, pose_values in frames:
+        for bone_name, rotation in pose_values.items():
+            pb = arm_obj.pose.bones.get(bone_name)
+            if pb is None:
+                continue
+            pb.rotation_euler = rotation
+            pb.keyframe_insert(data_path="rotation_euler", frame=frame, group=bone_name)
+    action = arm_obj.animation_data.action
+    action.name = name
+    if loop:
+        for fc in action.fcurves:
+            mod = fc.modifiers.new(type='CYCLES')
+            mod.mode_before = 'REPEAT'
+            mod.mode_after = 'REPEAT'
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return action
+
+arm_obj.animation_data_create()
+make_pose_action("idle", [
+    (1, {"spine": (0, 0, 0), "head": (0, 0, 0)}),
+    (16, {"spine": (math.radians(1.5), 0, 0), "head": (0, math.radians(-1.5), 0)}),
+    (32, {"spine": (0, 0, 0), "head": (0, 0, 0)}),
+], loop=True)
+make_pose_action("listen", [
+    (1, {"head": (0, 0, 0)}),
+    (12, {"head": (math.radians(-5), 0, math.radians(4)}),
+    (24, {"head": (0, 0, 0)}),
+], loop=True)
+make_pose_action("speak", [
+    (1, {"spine": (0, 0, 0), "head": (0, 0, 0)}),
+    (8, {"spine": (math.radians(1.5), 0, 0), "head": (math.radians(1), 0, 0)}),
+    (16, {"spine": (0, 0, 0), "head": (0, 0, 0)}),
+], loop=True)
+make_pose_action("wake_reaction", [
+    (1, {"root": (0, 0, 0)}),
+    (5, {"root": (math.radians(-3), 0, 0), "head": (math.radians(4), 0, 0)}),
+    (10, {"root": (0, 0, 0), "head": (0, 0, 0)}),
+], loop=False)
+# Return to object mode and neutral pose in the saved startup scene.
+bpy.context.view_layer.objects.active = arm_obj
+bpy.ops.object.mode_set(mode='POSE')
+for pb in arm_obj.pose.bones:
+    pb.rotation_euler = (0, 0, 0)
+bpy.ops.object.mode_set(mode='OBJECT')
+arm_obj.animation_data.action = None
