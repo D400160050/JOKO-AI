@@ -64,6 +64,26 @@ robot_bound = [
 ]
 check(len(robot_bound) >= 4, "robot companion mesh parts bound to robot rig")
 
+
+# Visual detail pass and companion detail rig checks.
+detail_names = ("Layered_Hair_Lock", "Jacket_Core", "Smile_Line", "RobotCat_Tail")
+for prefix in detail_names:
+    check(any(o.name.startswith(prefix) for o in bpy.context.scene.objects),
+          "visual detail exists: " + prefix)
+
+detail_main = [
+    o for o in bpy.context.scene.objects if o.type == "MESH"
+    and o.name.startswith(("Layered_Hair", "Jacket_", "Collar_", "Skirt_", "Boot_Ankle"))
+    and any(m.type == "ARMATURE" and m.object == main for m in o.modifiers)
+]
+check(len(detail_main) >= 5, "decorative character details attached to main rig")
+detail_robot = [
+    o for o in bpy.context.scene.objects if o.type == "MESH"
+    and o.name.startswith(("RobotCat_Paw", "RobotCat_Tail"))
+    and any(m.type == "ARMATURE" and m.object == robot for m in o.modifiers)
+]
+check(len(detail_robot) >= 1, "robot-cat decorative details attached to companion rig")
+
 warnings.append("Rigid per-part weights are blockout-only, not smooth production skinning.")
 warnings.append("Facial shape keys are primitive placeholders; inspect blink and mouth in viewport.")
 warnings.append("Animation actions must be played and visually checked before GLB export.")
