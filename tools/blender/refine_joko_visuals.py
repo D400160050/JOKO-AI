@@ -109,3 +109,23 @@ for i, (x,y,z) in enumerate([(-1.05,-0.25,2.65),(0.98,-0.18,2.92),(0.92,0.0,1.65
 
 bpy.context.scene["visual_detail_pass"] = "LAYERED BLOCKOUT DETAIL - VISUAL QA REQUIRED"
 print("JOKO visual detail pass added.")
+
+
+# Fine swept fringe strands soften the segmented bang silhouette.
+for i, spec in enumerate([
+    ([(-0.47,-0.565,2.98),(-0.40,-0.595,2.80),(-0.30,-0.605,2.70)], 0.024),
+    ([(-0.24,-0.605,3.04),(-0.18,-0.625,2.86),(-0.08,-0.625,2.74)], 0.020),
+    ([(0.02,-0.615,3.06),(0.10,-0.635,2.88),(0.18,-0.615,2.73)], 0.022),
+    ([(0.29,-0.585,3.00),(0.36,-0.600,2.83),(0.43,-0.570,2.70)], 0.023),
+]):
+    curve("Fringe_Fine_Str and_%02d" % i, spec[0], hair_light, spec[1])
+
+# Small illuminated hair clips make the silhouette read as a designed accessory.
+for side in (-1, 1):
+    clip = uv("Hair_Clip", (side*0.52,-0.575,2.78), (0.055,0.025,0.095), cyan, 20, 12)
+    clip.rotation_euler[1] = side * 0.28
+
+# Add a clearer central jacket zipper and small shoulder insignia.
+curve("Jacket_Zipper", [(0,-0.315,1.82),(0,-0.322,1.58),(0,-0.305,1.36)], silver, 0.012)
+for side in (-1, 1):
+    uv("Shoulder_Insignia", (side*0.49,-0.255,1.86), (0.045,0.018,0.045), cyan, 16, 10)
