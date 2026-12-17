@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.View
 import android.widget.*
 import org.json.JSONArray
@@ -212,6 +213,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         requestInProgress = true
         runOnUiThread { sendButton.isEnabled = false; speechButton.isEnabled = false }
+        setCharacterState(CharacterState.THINKING)
         addBubble("JOKO-CHAN: Sebentar ya, aku sedang berpikir...")
         thread(name = "joko-openai-request") {
             var connection: HttpURLConnection? = null
@@ -244,7 +246,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 addBubble("JOKO-CHAN: $answer")
                 if (voiceOn && answer.isNotBlank()) runOnUiThread {
+                    setCharacterState(CharacterState.SPEAKING)
                     tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                } else {
+                    setCharacterState(CharacterState.IDLE)
                 }
             } catch (e: Exception) {
                 addBubble("JOKO-CHAN: Tidak dapat terhubung. Periksa internet dan konfigurasi API. (${e.localizedMessage ?: "kesalahan tidak diketahui"})")
@@ -258,6 +263,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startSpeech() {
         if (!voiceOn) { addBubble("Aktifkan Voice terlebih dahulu."); return }
+        setCharacterState(CharacterState.LISTENING)
         try {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -266,6 +272,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             startActivityForResult(intent, 77)
         } catch (_: Exception) {
+            setCharacterState(CharacterState.IDLE)
             addBubble("Fitur pengenalan suara tidak tersedia di perangkat ini.")
         }
     }
@@ -276,6 +283,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (requestCode == 77 && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!spoken.isNullOrBlank()) { addBubble("Kamu: $spoken"); askAI(spoken) }
+            else setCharacterState(CharacterState.IDLE)
         }
     }
 
@@ -305,6 +313,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun setCharacterState(state: CharacterState) {
+        if (!prefs.getBoolean("companion_enabled", false)) return
+        val intent = Intent(this, CompanionService::class.java).apply {
+            action = CompanionService.ACTION_SET_STATE
+            putExtra(CompanionService.EXTRA_STATE, state.name)
+        }
+        try { startService(intent) } catch (_: Exception) { }
+    }
+
     private fun startCompanion() {
         if (!Settings.canDrawOverlays(this)) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -312,6 +329,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         try {
+            prefs.edit().putBoolean("companion_enabled", true).apply()
             val serviceIntent = Intent(this, CompanionService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
             else startService(serviceIntent)
@@ -325,6 +343,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (status == TextToSpeech.SUCCESS) {
             tts.language = Locale("id", "ID")
             applyVoice()
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) { }
+                override fun onDone(utteranceId: String?) { runOnUiThread { setCharacterState(CharacterState.IDLE) } }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) { runOnUiThread { setCharacterState(CharacterState.IDLE) } }
+            })
         }
     }
 
