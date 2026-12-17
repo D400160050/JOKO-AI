@@ -36,6 +36,7 @@ jobs:
             --python-expr "import bpy; bpy.context.scene.render.filepath = '${GITHUB_WORKSPACE}' + '/joko_blockout_preview'; bpy.context.scene.render.image_settings.file_format = 'PNG'" \
             --render-frame 1
           test -f "$GITHUB_WORKSPACE/joko_blockout_preview0001.png"
+          blender --background joko_chan_blockout.blend --python tools/blender/render_joko_turntable.py
 
       - name: Upload blockout, QA report, and preview
 
@@ -47,5 +48,6 @@ jobs:
             joko_chan_blockout.blend
             joko_blockout_qa.txt
             joko_blockout_preview*.png
+            joko_qa_*.png
           if-no-files-found: warn
           retention-days: 7
