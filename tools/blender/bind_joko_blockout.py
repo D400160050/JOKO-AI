@@ -12,7 +12,7 @@ import bpy
 ARMATURE_NAME = "JOKO_Rig"
 EXCLUDED_PREFIXES = ("RobotCat_", "Preview_", "Key_Light", "Rim_Light")
 BONE_RULES = (
-    (("Head_", "Hair_", "Front_Bang", "Cat_Ear", "Headphone_"), "head"),
+    (("Head_", "Hair_", "Front_Bang", "Cat_Ear", "Headphone_", "Eye_"), "head"),
     (("Body_", "Neck", "Chest_", "Sleeve_", "Upper_Arm", "Hand"), "spine"),
     (("Leg", "Boot"), "root"),
 )
