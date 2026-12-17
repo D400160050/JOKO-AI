@@ -49,7 +49,7 @@ rig.select_set(False)
 for obj in robot_parts:
     if obj.name == "RobotCat_Core" or obj.name == "RobotCat_Face":
         bone = "body" if obj.name.endswith("Core") else "face"
-    elif obj.name == "RobotCat_Ear":
+    elif obj.name.startswith("RobotCat_Ear"):
         bone = "ear.L" if obj.location.x < -1.25 else "ear.R"
     else:
         bone = "face"
