@@ -24,6 +24,7 @@ STEPS = [
     "build_joko_face_controls.py",
     "refine_joko_visuals.py",
     "bind_joko_detail_pass.py",
+    "smooth_joko_surfaces.py",
 ]
 
 def run_step(filename):
