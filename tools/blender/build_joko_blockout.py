@@ -28,14 +28,14 @@ def mat(name, color, metallic=0.0, emission=0.0):
             strength_socket.default_value = emission
     return m
 
-purple = mat("JOKO Deep Violet", (0.12, 0.035, 0.24), 0.25)
-hair = mat("JOKO Dark Purple Hair", (0.055, 0.018, 0.12), 0.15)
+purple = mat("JOKO Deep Violet", (0.10, 0.025, 0.20), 0.25)
+hair = mat("JOKO Lavender Violet Hair", (0.30, 0.16, 0.52), 0.15)
 skin = mat("JOKO Warm Porcelain", (0.92, 0.68, 0.62))
 black = mat("JOKO Graphite Outfit", (0.018, 0.022, 0.04), 0.45)
 cyan = mat("JOKO Cyan Glow", (0.02, 0.72, 0.95), 0.2, 2.0)
 violet = mat("JOKO Violet Glow", (0.38, 0.08, 0.95), 0.2, 1.2)
 white = mat("Eye White", (0.95, 0.9, 1.0))
-iris = mat("Violet Iris", (0.28, 0.08, 0.72), 0.15, 0.15)
+iris = mat("Violet Blue Iris", (0.20, 0.22, 0.78), 0.15, 0.18)
 robot = mat("Robot Cat Shell", (0.025, 0.035, 0.07), 0.7)
 
 def uv(name, loc, scale, material, segments=32, rings=20):
@@ -81,7 +81,7 @@ for x,z,ang in [(-0.38,2.93,-0.18),(-0.12,3.02,-0.05),(0.16,3.00,0.08),(0.40,2.9
     lock=uv("Front_Bang", (x,-0.43,z), (0.18,0.15,0.38), hair)
     lock.rotation_euler[1]=ang
 # Outfit chest accent
-uv("Chest_Emblem", (0,-0.29,1.72), (0.13,0.035,0.13), cyan)
+uv("Chest_Emblem", (0,-0.29,1.72), (0.14,0.045,0.12), cyan)
 # Arms and legs
 for s in (-1,1):
     arm=uv("Upper_Arm", (s*0.48,0,1.63), (0.16,0.18,0.43), purple)
