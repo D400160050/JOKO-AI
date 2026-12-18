@@ -20,6 +20,16 @@ These are community integrations, not an official POCO F7 compatibility guarante
 5. Offline behavior: Model download requires internet once. After all assets are downloaded and verified, inference should be tested in airplane mode. Gemini conversation still requires internet; offline TTS only reads text already available locally.
 6. Licensing: The upstream Chatterbox model card identifies MIT licensing. Preserve the upstream notices for redistributed code/weights and review the exact license of any community conversion and voice-conditioning samples separately. Do not bundle demo/reference recordings without confirmed rights.
 
+## Indonesian Chatterbox fine-tune follow-up (18 Dec 2026)
+
+A separate Hugging Face repository, grandhigh/Chatterbox-TTS-Indonesian, describes an Indonesian fine-tune and publishes example audio plus model files. Its repository is about 5.32 GB in the visible file listing, including separate multi-gigabyte safetensors. This is not the same artifact format or packaging as acul3's nine-module ExecuTorch export. Do not attempt to load those safetensors through the Android .pte wrapper, or assume the fine-tune has already been exported to the exact Android module signatures.
+
+The model card describes broad Indonesian TTS use, including article/news reading and assistants; it does not establish a cute anime-character voice. The actual example audio must be auditioned before choosing it. If its default speaker identity is not suitable, any voice-conditioning reference must be an original recording made for JOKO or used with the speaker's explicit permission. Do not imitate a real person's or named fictional character's identifiable voice.
+
+The upstream Chatterbox repository is reported as retired research as of August 2026. Treat it as an archived research dependency: pin exact revisions, preserve licenses, and do not assume upstream maintenance or support.
+
+Decision: Indonesian fine-tune is a language-quality candidate, not an approved JOKO-CHAN voice. First audition its published examples and establish the desired original feminine character voice; only then investigate a compatible mobile export. The 2.6 GB multilingual .pte export remains a separate candidate and must not be mixed with the fine-tune's safetensors.
+
 ## Smaller Indonesian candidate review (18 Dec 2026)
 
 ### Piper Indonesian Q8
