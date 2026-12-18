@@ -1,7 +1,10 @@
 name: Android build
 
-# APK builds are intentionally manual while JOKO-CHAN's 3D character is in production.
+# Build verification runs on the dedicated wake-word development branch and can also be started manually.
 on:
+  push:
+    branches:
+      - feature/wakeword-foreground-service
   workflow_dispatch:
 
 permissions:
