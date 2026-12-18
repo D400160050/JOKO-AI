@@ -16,6 +16,10 @@
 - Keep all WAV files and local manifests out of GitHub.
 
 ## Android runtime audit
+- The shared WakeWordDetector.Listener now has an optional onListeningStarted() callback; the service publishes LISTENING only from this callback.
+- The current openWakeWord adapter does not invoke that callback, so it remains in STARTING rather than falsely claiming microphone readiness.
+- A sherpa-onnx adapter experiment is isolated under app/src/sherpaPrototype/ and is excluded from the default Android source set. It is not compiled, wired into the service, or validated.
+- The sherpa Android AAR, JNI libraries, and an Indonesian KWS model are not present. Do not add an unverified Maven coordinate or enable the prototype before the exact AAR/API and model are confirmed.
 - The current Android adapter uses com.github.msnilsen:openwakeword-android:0.1.0.
 - Its documented custom classifier tensor contract is input [1,16,96], output [1,1].
 - Upstream build() does not load ONNX sessions; they initialize in the worker thread when start() is called.
