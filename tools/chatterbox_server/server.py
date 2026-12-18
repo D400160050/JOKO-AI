@@ -35,6 +35,7 @@ class TTSRequest(BaseModel):
 @lru_cache(maxsize=1)
 def load_model():
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    # Match the already-reviewed project smoke-test loading path.
     model = ChatterboxTTS.from_pretrained(device=device)
     checkpoint_path = hf_hub_download(
         repo_id=MODEL_REPO,
@@ -42,8 +43,6 @@ def load_model():
         revision=MODEL_REVISION,
     )
     model.t3.load_state_dict(load_file(checkpoint_path, device="cpu"))
-    model.to(device)
-    model.eval()
     return model
 
 
