@@ -28,6 +28,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var sendButton: Button
     private lateinit var speechButton: Button
     private lateinit var tts: TextToSpeech
+    private lateinit var neuralTts: LocalNeuralTts
     private val prefs by lazy { getSharedPreferences("joko", MODE_PRIVATE) }
     private var voiceOn = true
     private var chatOn = true
@@ -38,6 +39,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
+        neuralTts = LocalNeuralTts(this)
         voiceOn = prefs.getBoolean("voice", true)
         chatOn = prefs.getBoolean("text", true)
         buildUi()
@@ -260,22 +262,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         box.addView(key)
         box.addView(TextView(this).apply { text = "Gunakan Gemini API key dari Google AI Studio. Pastikan penggunaan tetap pada Free Tier." })
         box.addView(TextView(this).apply { text = "Gunakan API key Gemini dari Google AI Studio. Pilih proyek Free Tier dan jangan aktifkan billing jika ingin tetap gratis." })
-        box.addView(TextView(this).apply { text = "Profil suara JOKO-CHAN (menggunakan mesin TTS di HP)" })
+        box.addView(TextView(this).apply { text = "Profil suara JOKO-CHAN (suara bawaan Android)" })
         val voices = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("Ceria anime • perempuan", "Perempuan natural", "Suara sistem"))
             setSelection(prefs.getInt("voice_profile", 0).coerceIn(0, 2))
         }
         box.addView(voices)
-        AlertDialog.Builder(this).setTitle("Pengaturan JOKO • Gemini").setView(box)
+        val neuralEnabled = CheckBox(this).apply {
+            text = "Gunakan suara neural dari PC (eksperimental)"
+            isChecked = prefs.getBoolean("neural_tts_enabled", false)
+        }
+        box.addView(neuralEnabled)
+        val neuralUrl = EditText(this).apply {
+            hint = "Alamat HTTPS server TTS, contoh https://nama-host:8765"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setText(prefs.getString("neural_tts_url", "").orEmpty())
+        }
+        box.addView(neuralUrl)
+        val neuralToken = EditText(this).apply {
+            hint = "Token server TTS"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        box.addView(neuralToken)
+        box.addView(TextView(this).apply {
+            text = "Server wajib HTTPS dengan sertifikat TLS yang dipercaya Android. Jika server tidak tersedia, JOKO otomatis memakai suara bawaan HP. Jangan masukkan alamat server publik yang tidak kamu percaya."
+        })
+        AlertDialog.Builder(this).setTitle("Pengaturan JOKO • Gemini & Suara").setView(box)
             .setPositiveButton("Simpan") { _, _ ->
                 try {
                     SecureApiKey.write(this, key.text.toString().trim())
+                    if (neuralToken.text.isNotBlank()) SecureTtsToken.write(this, neuralToken.text.toString().trim())
                 } catch (e: Exception) {
-                    Toast.makeText(this, "Gagal menyimpan API key secara aman: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Gagal menyimpan kunci secara aman: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
-                prefs.edit().putInt("voice_profile", voices.selectedItemPosition).apply()
+                val url = neuralUrl.text.toString().trim().trimEnd('/')
+                if (neuralEnabled.isChecked && !url.startsWith("https://", true)) {
+                    Toast.makeText(this, "Suara neural hanya menerima alamat HTTPS.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                prefs.edit()
+                    .putInt("voice_profile", voices.selectedItemPosition)
+                    .putBoolean("neural_tts_enabled", neuralEnabled.isChecked)
+                    .putString("neural_tts_url", url)
+                    .apply()
                 applyVoice()
                 Toast.makeText(this, "Pengaturan disimpan di perangkat ini.", Toast.LENGTH_SHORT).show()
             }.setNegativeButton("Batal", null).show()
@@ -374,8 +405,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         setCharacterState(CharacterState.IDLE)
                     } else if (voiceOn) {
                         runOnUiThread {
-                            setCharacterState(CharacterState.SPEAKING)
-                            tts.speak(finalAnswer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                            val useNeural = prefs.getBoolean("neural_tts_enabled", false)
+                            val neuralUrl = prefs.getString("neural_tts_url", "").orEmpty()
+                            val neuralToken = try { SecureTtsToken.read(this@MainActivity) } catch (_: Exception) { "" }
+                            if (useNeural) {
+                                neuralTts.speak(
+                                    neuralUrl, neuralToken, finalAnswer,
+                                    onStarted = { setCharacterState(CharacterState.SPEAKING) },
+                                    onFinished = { setCharacterState(CharacterState.IDLE) },
+                                    onUnavailable = { reason ->
+                                        addBubble("JOKO-CHAN: Suara neural belum tersedia ($reason). Memakai suara HP.")
+                                        setCharacterState(CharacterState.SPEAKING)
+                                        tts.speak(finalAnswer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                                    }
+                                )
+                            } else {
+                                setCharacterState(CharacterState.SPEAKING)
+                                tts.speak(finalAnswer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                            }
                         }
                     } else {
                         setCharacterState(CharacterState.IDLE)
@@ -499,6 +546,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         mainCharacterRenderer?.dispose()
         mainCharacterRenderer = null
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
+        if (::neuralTts.isInitialized) neuralTts.stop()
         super.onDestroy()
     }
 }
