@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.provider.Settings
+import android.database.Cursor
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -41,6 +43,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var requestInProgress = false
     private var mainCharacterRenderer: CharacterRenderer? = null
     private lateinit var wakeStatusView: TextView
+    private val positiveDatasetUris = mutableListOf<Uri>()
+    private val negativeDatasetUris = mutableListOf<Uri>()
+    private lateinit var datasetStatusView: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,6 +136,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         base.addView(wakeControls)
 
+        base.addView(TextView(this).apply {
+            text = "Pemeriksaan Dataset Hai JOKO"
+            textSize = 17f
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(2, 12, 2, 4)
+        })
+        val datasetButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        datasetButtons.addView(Button(this).apply {
+            text = "Pilih WAV Positif"
+            setOnClickListener { chooseDatasetFiles(81) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        datasetButtons.addView(Button(this).apply {
+            text = "Pilih WAV Negatif"
+            setOnClickListener { chooseDatasetFiles(82) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        base.addView(datasetButtons)
+        base.addView(Button(this).apply {
+            text = "Periksa Dataset"
+            setOnClickListener { validateSelectedDatasets() }
+        })
+        datasetStatusView = TextView(this).apply {
+            text = "Pilih file WAV positif dan negatif dari File Manager."
+            textSize = 12f
+            setTextColor(0xFFBDA8FF.toInt())
+            setPadding(4, 4, 4, 10)
+        }
+        base.addView(datasetStatusView)
+
         chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         chatScroll = ScrollView(this).apply { addView(chat) }
         base.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -156,6 +189,117 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         refreshWakeWordStatus()
     }
 
+
+    private fun chooseDatasetFiles(requestCode: Int) {
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/wav"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        startActivityForResult(picker, requestCode)
+    }
+
+    private fun validateSelectedDatasets() {
+        if (positiveDatasetUris.isEmpty() || negativeDatasetUris.isEmpty()) {
+            datasetStatusView.text = "Pilih file WAV positif dan negatif terlebih dahulu."
+            return
+        }
+        datasetStatusView.text = "Memeriksa file secara lokal..."
+        thread(name = "joko-dataset-validation") {
+            val positive = positiveDatasetUris.map { inspectWav(it) }
+            val negative = negativeDatasetUris.map { inspectWav(it) }
+            val all = positive + negative
+            val report = StringBuilder()
+            report.append("HASIL PEMERIKSAAN DATASET\n")
+            report.append("Positif: " + positive.size + " file, lolos " + positive.count { it.ok } + "\n")
+            report.append("Negatif: " + negative.size + " file, lolos " + negative.count { it.ok } + "\n")
+            report.append("Total lolos: " + all.count { it.ok } + "/" + all.size + "\n\n")
+            all.forEach { item -> report.append((if (item.ok) "OK" else "CEK") + " • " + item.name + ": " + item.message + "\n") }
+            report.append("\nPemeriksaan ini hanya mengecek format dan sinyal dasar, bukan isi ucapan atau akurasi model.")
+            runOnUiThread { datasetStatusView.text = report.toString() }
+        }
+    }
+
+    private data class WavInspection(val name: String, val ok: Boolean, val message: String)
+
+    private fun inspectWav(uri: Uri): WavInspection {
+        val name = queryDisplayName(uri)
+        return try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return WavInspection(name, false, "file tidak dapat dibaca")
+            if (bytes.size < 44 || String(bytes, 0, 4, Charsets.US_ASCII) != "RIFF" ||
+                String(bytes, 8, 4, Charsets.US_ASCII) != "WAVE") {
+                return WavInspection(name, false, "bukan WAV RIFF yang valid")
+            }
+            fun u16(p: Int): Int = (bytes[p].toInt() and 255) or ((bytes[p + 1].toInt() and 255) shl 8)
+            fun u32(p: Int): Long = u16(p).toLong() or (u16(p + 2).toLong() shl 16)
+            var p = 12
+            var format = -1
+            var channels = 0
+            var rate = 0L
+            var bits = 0
+            var dataStart = -1
+            var dataSize = 0L
+            var byteRate = 0L
+            while (p + 8 <= bytes.size) {
+                val chunk = String(bytes, p, 4, Charsets.US_ASCII)
+                val size = u32(p + 4)
+                val start = p + 8
+                if (size > Int.MAX_VALUE || start.toLong() + size > bytes.size) break
+                if (chunk == "fmt " && size >= 16) {
+                    format = u16(start)
+                    channels = u16(start + 2)
+                    rate = u32(start + 4)
+                    byteRate = u32(start + 8)
+                    bits = u16(start + 14)
+                } else if (chunk == "data") {
+                    dataStart = start
+                    dataSize = size
+                    break
+                }
+                p = start + size.toInt() + (size.toInt() and 1)
+            }
+            if (format != 1 || dataStart < 0 || byteRate <= 0) return WavInspection(name, false, "PCM WAV tidak valid")
+            val duration = dataSize.toDouble() / byteRate.toDouble()
+            val issues = mutableListOf<String>()
+            if (channels != 1) issues.add(channels.toString() + " channel, harus mono")
+            if (rate != 16000L) issues.add(rate.toString() + " Hz, harus 16000 Hz")
+            if (bits != 16) issues.add(bits.toString() + "-bit, harus 16-bit PCM")
+            if (duration < 0.25 || duration > 8.0) issues.add("durasi " + String.format(Locale.US, "%.2f", duration) + "s di luar 0,25–8s")
+            if (bits == 16 && dataSize >= 2) {
+                var sum = 0.0
+                var count = 0
+                var clipped = 0
+                var q = dataStart
+                val end = (dataStart.toLong() + dataSize).coerceAtMost(bytes.size.toLong()).toInt()
+                while (q + 1 < end) {
+                    val sample = ((bytes[q].toInt() and 255) or (bytes[q + 1].toInt() shl 8)).toShort().toInt()
+                    sum += sample.toDouble() * sample.toDouble()
+                    if (kotlin.math.abs(sample) >= 32760) clipped++
+                    count++
+                    q += 2
+                }
+                if (count > 0 && kotlin.math.sqrt(sum / count) < 80.0) issues.add("audio terlalu pelan atau senyap")
+                if (count > 0 && clipped.toDouble() / count > 0.01) issues.add("kemungkinan clipping")
+            }
+            val detail = rate.toString() + "Hz • " + channels + "ch • " + bits + "-bit • " + String.format(Locale.US, "%.2f", duration) + "s"
+            WavInspection(name, issues.isEmpty(), detail + if (issues.isEmpty()) " • lolos" else " • " + issues.joinToString("; "))
+        } catch (e: Exception) {
+            WavInspection(name, false, "gagal dibaca: " + (e.localizedMessage ?: e.javaClass.simpleName))
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        var cursor: Cursor? = null
+        return try {
+            cursor = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            if (cursor != null && cursor.moveToFirst()) cursor.getString(0) ?: "file.wav" else "file.wav"
+        } catch (_: Exception) {
+            "file.wav"
+        } finally {
+            cursor?.close()
+        }
+    }
 
     private fun showSupertonicVoiceTest() {
         val layout = LinearLayout(this).apply {
@@ -763,6 +907,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 81 || requestCode == 82) {
+            if (resultCode == RESULT_OK && data != null) {
+                val chosen = mutableListOf<Uri>()
+                val clip = data.clipData
+                if (clip != null) {
+                    for (i in 0 until clip.itemCount) chosen.add(clip.getItemAt(i).uri)
+                } else {
+                    data.data?.let { chosen.add(it) }
+                }
+                val target = if (requestCode == 81) positiveDatasetUris else negativeDatasetUris
+                target.clear()
+                target.addAll(chosen)
+                datasetStatusView.text = "Dipilih " + target.size + " file WAV " +
+                    (if (requestCode == 81) "positif." else "negatif.")
+            }
+            return
+        }
         if (requestCode == 77) {
             if (resultCode == RESULT_OK) {
                 val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
