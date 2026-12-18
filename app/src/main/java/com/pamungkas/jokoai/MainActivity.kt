@@ -193,7 +193,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun chooseDatasetFiles(requestCode: Int) {
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "audio/wav"
+            type = "audio/*"
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         startActivityForResult(picker, requestCode)
