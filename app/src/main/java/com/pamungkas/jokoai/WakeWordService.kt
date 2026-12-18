@@ -46,15 +46,22 @@ class WakeWordService : Service(), WakeWordDetector.Listener {
 
         // Android 14+ requires the microphone FGS type to be declared and
         // supplied when promoting this user-started service to foreground.
-        val notification = buildNotification("JOKO siap mendengarkan secara lokal")
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        val notification = buildNotification("Menyiapkan deteksi Hai JOKO...")
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIFICATION_ID, notification,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to promote microphone service to foreground", error)
+            publishStatus(WakeWordStatus.ERROR)
+            stopSelf()
+            return
         }
 
-        status = WakeWordStatus.STOPPED
+        publishStatus(WakeWordStatus.STARTING)
         detector?.release()
         detector = OpenWakeWordDetector(applicationContext).also { it.prepare(this) }
         if (status == WakeWordStatus.MODEL_MISSING || status == WakeWordStatus.ERROR) {
@@ -65,8 +72,9 @@ class WakeWordService : Service(), WakeWordDetector.Listener {
             stopSelf()
             return
         }
-        updateNotification("Hai JOKO aktif • audio diproses di perangkat")
-        publishStatus(WakeWordStatus.LISTENING)
+        // The current upstream runtime exposes no positive callback for model-load
+        // or AudioRecord startup. Stay in STARTING instead of claiming LISTENING.
+        updateNotification("Menunggu deteksi pertama • kesiapan mikrofon belum terverifikasi")
         detector?.start()
     }
 
@@ -98,7 +106,7 @@ class WakeWordService : Service(), WakeWordDetector.Listener {
         detector = null
         publishStatus(if (missing) WakeWordStatus.MODEL_MISSING else WakeWordStatus.ERROR)
         updateNotification(if (missing) "Model Hai JOKO belum tersedia" else "Deteksi Hai JOKO mengalami kendala")
-        stopForeground(STOP_FOREGROUND_DETACH)
+        stopForeground(true)
         stopSelf()
     }
 
