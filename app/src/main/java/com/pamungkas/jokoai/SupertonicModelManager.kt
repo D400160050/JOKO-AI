@@ -22,7 +22,7 @@ internal object SupertonicModelManager {
     fun modelDirectory(c: Context): File? = root(c).takeIf { d -> files.all { File(d, it).isFile } }
     fun isInstalled(c: Context) = modelDirectory(c) != null
 
-    fun install(c: Context, progress: (Int) -> Unit): File {
+    fun install(c: Context, progress: (Int) -> Unit): File = run {
         modelDirectory(c)?.let { return it }
         val dir = root(c).apply { mkdirs() }
         val part = File(dir, "model.zip.part")
