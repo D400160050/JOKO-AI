@@ -29,13 +29,13 @@ def mat(name, color, metallic=0.0, emission=0.0):
     return m
 
 purple = mat("JOKO Deep Violet", (0.10, 0.025, 0.20), 0.25)
-hair = mat("JOKO Lavender Violet Hair", (0.30, 0.16, 0.52), 0.15)
+hair = mat("JOKO Lavender Violet Hair", (0.40, 0.23, 0.62), 0.15)
 skin = mat("JOKO Warm Porcelain", (0.92, 0.68, 0.62))
 black = mat("JOKO Graphite Outfit", (0.018, 0.022, 0.04), 0.45)
 cyan = mat("JOKO Cyan Glow", (0.02, 0.72, 0.95), 0.2, 2.0)
 violet = mat("JOKO Violet Glow", (0.38, 0.08, 0.95), 0.2, 1.2)
 white = mat("Eye White", (0.95, 0.9, 1.0))
-iris = mat("Violet Blue Iris", (0.20, 0.22, 0.78), 0.15, 0.18)
+iris = mat("Violet Blue Iris", (0.16, 0.28, 0.88), 0.15, 0.22)
 robot = mat("Robot Cat Shell", (0.025, 0.035, 0.07), 0.7)
 
 def uv(name, loc, scale, material, segments=32, rings=20):
@@ -65,14 +65,14 @@ uv("Hair_Back", (0,0.34,2.35), (0.68,0.34,0.92), hair)
 for s in (-1,1):
     uv("Hair_Side_Lock", (s*0.61,0.0,2.22), (0.19,0.27,0.72), hair)
     # eyes, visible from front
-    uv("Eye_White", (s*0.29,-0.535,2.58), (0.19,0.075,0.25), white)
-    uv("Eye_Iris", (s*0.29,-0.602,2.57), (0.105,0.045,0.16), iris)
-    uv("Eye_Pupil", (s*0.29,-0.638,2.57), (0.052,0.025,0.105), black)
+    uv("Eye_White", (s*0.29,-0.535,2.58), (0.21,0.08,0.27), white)
+    uv("Eye_Iris", (s*0.29,-0.602,2.57), (0.12,0.05,0.18), iris)
+    uv("Eye_Pupil", (s*0.29,-0.638,2.57), (0.06,0.027,0.115), black)
     uv("Eye_Glint", (s*0.32,-0.659,2.64), (0.035,0.018,0.045), white)
     # headphone cups and cat ears
     uv("Headphone_Cup", (s*0.72,0.02,2.52), (0.16,0.20,0.27), black)
     uv("Headphone_Cup_Glow", (s*0.78,-0.12,2.52), (0.045,0.035,0.12), cyan)
-    cone("Cat_Ear", (s*0.43,0.04,3.35), 0.22, 0.025, 0.48, purple,
+    cone("Cat_Ear", (s*0.43,0.04,3.35), 0.22, 0.025, 0.48, black,
          rot=(0, s*math.radians(-12), 0))
     cone("Cat_Ear_Inner", (s*0.43,-0.115,3.34), 0.11, 0.01, 0.30, cyan,
          rot=(0, s*math.radians(-12), 0))
