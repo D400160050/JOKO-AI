@@ -50,9 +50,10 @@ internal class LocalNeuralTts(context: Context) {
                 if (!connection.contentType.orEmpty().contains("audio/wav", true)) {
                     throw IllegalStateException("Respons server bukan audio WAV.")
                 }
-                audioFile = File.createTempFile("joko-tts-", ".wav", appContext.cacheDir)
+                val outputFile = File.createTempFile("joko-tts-", ".wav", appContext.cacheDir)
+                audioFile = outputFile
                 connection.inputStream.use { input ->
-                    audioFile.outputStream().use { output ->
+                    outputFile.outputStream().use { output ->
                         val buffer = ByteArray(8192)
                         var total = 0L
                         while (true) {
@@ -65,7 +66,7 @@ internal class LocalNeuralTts(context: Context) {
                     }
                 }
                 if (stopped.get()) return@thread
-                val readyFile = audioFile
+                val readyFile = audioFile ?: return@thread
                 mainHandler.post {
                     if (stopped.get()) { readyFile.delete(); return@post }
                     try {
