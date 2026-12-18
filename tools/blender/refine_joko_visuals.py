@@ -66,7 +66,7 @@ for s in (-1,1):
     for j in range(3):
         x=s*(0.60+j*0.045)
         z=2.45-j*0.10
-        strand=uv("Layered_Hair_Lock",(x,0.16+j*0.025,z),(0.105,0.16,0.68-j*0.06),hair if j%2==0 else hair_light)
+        strand=uv("Layered_Hair_Lock",(x,0.16+j*0.025,z),(0.105,0.16,0.48-j*0.035),hair if j%2==0 else hair_light)
         strand.rotation_euler[1]=s*math.radians(8+j*5)
     curve("Hair_Streak",[(s*0.70,-0.06,2.96),(s*0.76,-0.01,2.63),(s*0.70,0.00,2.28)],hair_light,0.018)
 
