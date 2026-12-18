@@ -11,8 +11,8 @@ android {
         // Tuned for sideloaded use on POCO F7 / HyperOS 2.0.204.0.
         // Keep targetSdk 33 for this prototype's existing permission flow; review before Play release.
         targetSdk 33
-        versionCode 3
-        versionName '0.3-poco-f7'
+        versionCode 4
+        versionName '0.4-supertonic-voice-test'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -24,6 +24,7 @@ android {
 }
 
 dependencies {
-    // On-device inference runtime. The custom Hai JOKO ONNX classifier is not bundled yet.
     implementation 'com.github.msnilsen:openwakeword-android:0.1.0'
+    // Offline Supertonic 3 inference; model weights are downloaded separately after user action.
+    implementation 'com.github.k2-fsa:sherpa-onnx:v1.13.3'
 }
