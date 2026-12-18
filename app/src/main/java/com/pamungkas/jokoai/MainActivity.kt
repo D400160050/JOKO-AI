@@ -168,6 +168,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!::wakeStatusView.isInitialized) return
         val status = prefs.getString(WakeWordService.KEY_STATUS, WakeWordStatus.STOPPED.name)
         wakeStatusView.text = when (status) {
+            WakeWordStatus.STARTING.name -> "Hai JOKO: menyiapkan • belum terverifikasi aktif"
             WakeWordStatus.LISTENING.name -> "Hai JOKO: AKTIF • mendengarkan secara lokal"
             WakeWordStatus.PAUSED.name -> "Hai JOKO: dijeda"
             WakeWordStatus.DETECTED.name -> "Hai JOKO: terdeteksi • buka aplikasi untuk bicara"
