@@ -13,7 +13,7 @@ Community projects:
 These are community integrations, not an official POCO F7 compatibility guarantee. The Android app README's module list and the export repository's module list are not identical; do not mix assets or Kotlin wrappers between revisions without matching every model input/output contract.
 
 ## Important compatibility gates
-1. Runtime version: JOKO currently declares org.pytorch:executorch-android:0.6.0; the candidate integration docs show 1.1.0. A model exported for a different ExecuTorch version may fail to load. Align model export/runtime versions before bundling.
+1. Runtime version: The current JOKO app/build.gradle does not declare an ExecuTorch Android dependency. The candidate integration docs show ExecuTorch 1.1.0. A model exported for a different ExecuTorch version may fail to load. Add and pin a runtime only after matching the exact model export revision and its Android wrapper.
 2. Model assets: The candidate requires roughly 2.6 GB of model data plus tokenizer and conditioning assets. Keep models as separately downloaded files, not inside the APK. Verify checksums, available storage, interrupted-download recovery, and model-version metadata.
 3. Hardware/performance: ExecuTorch can run on CPU and supports hardware delegates, but this does not prove the candidate model uses the POCO F7's NPU. Begin with CPU/XNNPACK compatibility and benchmark cold start, warm synthesis latency, peak memory, heat, and battery. Investigate Qualcomm QNN only after a working CPU baseline and device-specific delegate support are confirmed.
 4. Language/voice quality: The community README lists Indonesian; quality and pronunciation must be listened to on the target device. The desired cute, cheerful anime-inspired character voice is a target, not a verified result.
@@ -41,10 +41,10 @@ Keep the 2.6 GB Chatterbox route as a high-quality-language candidate, and Piper
 - Run CI build tests first, then install and benchmark on the actual POCO F7. Never claim offline capability before airplane-mode playback succeeds.
 
 ## Current JOKO project facts
-- Existing Android dependency: ExecuTorch 0.6.0.
+- Existing Android wake-word dependency: com.github.msnilsen:openwakeword-android:0.1.0. No ExecuTorch Android dependency is currently declared.
 - Existing PC-hosted neural TTS client is optional and HTTPS-only.
 - Existing Android TTS is the current dependable fallback.
-- No Chatterbox .pte model is currently integrated into JOKO.
+- No Chatterbox .pte model or ExecuTorch Android runtime is currently integrated into JOKO.
 - No on-device Chatterbox inference has been run on the POCO F7 yet.
 
 ## Acceptance criteria
