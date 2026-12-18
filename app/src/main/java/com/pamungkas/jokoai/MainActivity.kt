@@ -77,7 +77,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceOn = !voiceOn
                 prefs.edit().putBoolean("voice", voiceOn).apply()
                 text = if (voiceOn) "Voice: ON" else "Voice: OFF"
-                if (!voiceOn) tts.stop()
+                if (!voiceOn) {
+                    tts.stop()
+                    if (::neuralTts.isInitialized) neuralTts.stop()
+                    setCharacterState(CharacterState.IDLE)
+                }
             }
         }
         val chatButton = Button(this).apply {
@@ -441,7 +445,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } catch (e: SocketTimeoutException) {
                 setCharacterState(CharacterState.IDLE)
-                addBubble("JOKO-CHAN: Server Gemini terlalu lama merespons (timeout 90 detik). Pesan sebelumnya mungkin berhasil; coba kirim ulang saat koneksi stabil.")
+                addBubble("JOKO-CHAN: Server Gemini terlalu lama merespons (timeout 60 detik). Pesan sebelumnya mungkin berhasil; coba kirim ulang saat koneksi stabil.")
             } catch (e: UnknownHostException) {
                 setCharacterState(CharacterState.IDLE)
                 addBubble("JOKO-CHAN: Alamat server Gemini tidak dapat ditemukan. Periksa DNS atau koneksi internet HP.")
