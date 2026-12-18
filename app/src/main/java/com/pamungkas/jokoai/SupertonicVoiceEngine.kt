@@ -52,7 +52,7 @@ internal class SupertonicVoiceEngine(context: Context) {
 
     @Synchronized
     fun synth(text: String, speakerId: Int, speed: Float = 1.0f, steps: Int = 5): JokoSynthAudio? {
-        require(speakerId in 5..9) { "Preset F1–F5 menggunakan speaker ID 5–9." }
+        require(speakerId in 0..9) { "Speaker ID Supertonic harus berada pada rentang 0–9 (M1–M5 atau F1–F5)." }
         if (text.isBlank() || !ensureLoaded()) return null
         val config = GenerationConfig().apply {
             sid = speakerId
