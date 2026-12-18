@@ -84,3 +84,11 @@ Important gates before adoption:
 
 Decision: HayaiTTS/sherpa-onnx is the strongest Android implementation reference found so far because it documents an actual Android runtime, voice catalog, checksums, and reference-audio workflow. It is not yet an approved JOKO voice engine. Continue with catalog-level Indonesian verification and exact sample audition before changing app dependencies.
 
+## HayaiTTS catalog verification (18 Dec 2026)
+The live HayaiTTS model catalog was inspected. The Indonesian entries found are Piper News_tts variants (id-ID / id), listed at approximately 21–67 MB depending on quantization. The catalog labels the voice as a news-style voice; this is useful as an Indonesian pronunciation/latency baseline, but it does not meet JOKO-CHAN's expressive anime-inspired voice requirement. Do not select it as the default character voice.
+
+The catalog's currently documented reference-audio cloning examples are ZipVoice Chinese/English Emilia and Pocket TTS bundles; the available catalog documentation does not establish an Indonesian-capable cloning bundle. Therefore, the TikTok audio cannot yet be used as a verified Indonesian cloning input through this route.
+
+HayaiTTS is a standalone system TTS application, not a ready-made library/API for embedding into JOKO. Its README describes a sherpa-onnx AAR and GPL-3.0 project license, while individual voice and dataset licenses vary. Reusing its runtime would require a separate license review and a deliberate integration, not copying its app wholesale.
+
+Decision: do not add HayaiTTS or the News_tts voice to JOKO as the character engine. Keep it as a baseline only. Continue investigating an Indonesian-capable, mobile-compatible expressive model with a clear license and a supported Android runtime. No dependency or APK behavior changed in this research step.
