@@ -8,56 +8,73 @@ import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
 import java.io.File
 
-/** Offline Indonesian Supertonic 3 engine. All synthesis runs on caller's worker thread. */
+internal data class JokoSynthAudio(val samples: FloatArray, val sampleRate: Int)
+
+/** Supertonic 3 offline Indonesian synthesis. Call synth() from a worker thread. */
 internal class SupertonicVoiceEngine(context: Context) {
     private val appContext = context.applicationContext
-    @Volatile private var engine: OfflineTts? = null
+    @Volatile private var tts: OfflineTts? = null
+    @Volatile private var loadedThreads = -1
+    var numThreads = 2
+
+    val ready: Boolean get() = tts != null
+    val numSpeakers: Int get() = tts?.numSpeakers() ?: 0
 
     @Synchronized
-    fun load(): Boolean {
-        if (engine != null) return true
+    fun ensureLoaded(): Boolean {
+        if (tts != null && loadedThreads == numThreads) return true
         val dir = SupertonicModelManager.modelDirectory(appContext) ?: return false
-        fun path(name: String) = File(dir, name).absolutePath
+        tts?.release()
+        fun p(name: String) = File(dir, name).absolutePath
         val model = OfflineTtsSupertonicModelConfig(
-            durationPredictor = path("duration_predictor.int8.onnx"),
-            textEncoder = path("text_encoder.int8.onnx"),
-            vectorEstimator = path("vector_estimator.int8.onnx"),
-            vocoder = path("vocoder.int8.onnx"),
-            ttsJson = path("tts.json"),
-            unicodeIndexer = path("unicode_indexer.bin"),
-            voiceStyle = path("voice.bin")
+            durationPredictor = p("duration_predictor.int8.onnx"),
+            textEncoder = p("text_encoder.int8.onnx"),
+            vectorEstimator = p("vector_estimator.int8.onnx"),
+            vocoder = p("vocoder.int8.onnx"),
+            ttsJson = p("tts.json"),
+            unicodeIndexer = p("unicode_indexer.bin"),
+            voiceStyle = p("voice.bin")
         )
-        engine = OfflineTts(
+        tts = OfflineTts(
             assetManager = null,
             config = OfflineTtsConfig(
                 model = OfflineTtsModelConfig(
                     supertonic = model,
-                    numThreads = 2,
+                    numThreads = numThreads,
                     provider = "cpu"
                 ),
                 maxNumSentences = 1
             )
         )
+        loadedThreads = numThreads
         return true
     }
 
     @Synchronized
-    fun synthesize(text: String, speakerId: Int, speed: Float = 1.0f): Pair<FloatArray, Int>? {
-        require(speakerId in 5..9) { "Pilih preset perempuan F1–F5." }
-        if (text.isBlank() || !load()) return null
+    fun synth(text: String, speakerId: Int, speed: Float = 1.0f, steps: Int = 5): JokoSynthAudio? {
+        require(speakerId in 5..9) { "Preset F1–F5 menggunakan speaker ID 5–9." }
+        if (text.isBlank() || !ensureLoaded()) return null
         val config = GenerationConfig().apply {
             sid = speakerId
             this.speed = speed
-            numSteps = 5
+            numSteps = steps.coerceAtLeast(4)
             extra = mapOf("lang" to "id")
         }
-        val audio = engine!!.generateWithConfig(text = text.take(450), config = config)
-        return audio.samples to audio.sampleRate
+        val audio = tts!!.generateWithConfig(text = text.take(450), config = config)
+        val samples = audio.samples
+        var peak = 0f
+        for (sample in samples) peak = maxOf(peak, kotlin.math.abs(sample))
+        if (peak > 1f) {
+            val gain = 0.98f / peak
+            for (i in samples.indices) samples[i] *= gain
+        }
+        return JokoSynthAudio(samples, audio.sampleRate)
     }
 
     @Synchronized
     fun release() {
-        engine?.release()
-        engine = null
+        tts?.release()
+        tts = null
+        loadedThreads = -1
     }
 }
