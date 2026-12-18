@@ -539,7 +539,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 // Pemetaan terverifikasi dari hasil uji POCO F7: F1–F5 = sid 0–4, M1–M5 = sid 5–9.
                 val speakerId = profile
                 check(engine.numSpeakers >= 10) { "Model tidak menyediakan 10 profil suara." }
-                // F1 menjadi profil utama JOKO-CHAN: tempo sedikit lebih hidup, tanpa mengubah identitas speaker/model.\n                val voiceSpeed = when (profile) { 0 -> 1.06f; 1 -> 0.96f; else -> 1.0f }\n                val audio = engine.synth(text, speakerId, speed = voiceSpeed) ?: error("Sintesis suara kosong.")
+                // F1 menjadi profil utama JOKO-CHAN: tempo sedikit lebih hidup, tanpa mengubah identitas speaker/model.
+                val voiceSpeed = when (profile) { 0 -> 1.06f; 1 -> 0.96f; else -> 1.0f }
+                val audio = engine.synth(text, speakerId, speed = voiceSpeed) ?: error("Sintesis suara kosong.")
                 check(audio.sampleRate > 0 && audio.samples.isNotEmpty()) { "Data audio tidak valid." }
                 val pcm = ShortArray(audio.samples.size) { i ->
                     (audio.samples[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
