@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Audit all published Indonesian MSWC Parquet shards using metadata columns only.
+"""Discover and audit Indonesian MSWC Parquet shards via the Hugging Face Hub tree API.
 
-Discovers shards from the Hugging Face Dataset Viewer API. Never requests the
-audio column and never reads the user's private recordings.
+Only keyword, speaker_id and is_valid columns are read. The audio column and
+all private user recordings are excluded.
 """
 from __future__ import annotations
 
@@ -11,172 +11,137 @@ import sys
 import time
 import unicodedata
 from collections import defaultdict
-from urllib.parse import urlparse
+from urllib.parse import quote
 
 import fsspec
 import pyarrow.parquet as pq
 import requests
 
 DATASET = "MLCommons/ml_spoken_words"
+BRANCH = "refs/convert/parquet"
 CONFIG = "id_wav"
-PARQUET_API = "https://datasets-server.huggingface.co/parquet"
 SPLITS = ("train", "validation", "test")
 TARGETS = ("hai", "joko")
 COLUMNS = ("keyword", "speaker_id", "is_valid")
+API = f"https://huggingface.co/api/datasets/{DATASET}/tree/{quote(BRANCH, safe='')}/{CONFIG}"
 
 
-def normalize(value: object) -> str:
+def normalize(value):
     if value is None:
         return ""
     return unicodedata.normalize("NFKC", str(value)).strip().casefold()
 
 
-def discover_shards() -> dict[str, list[dict]]:
-    response = requests.get(PARQUET_API, params={"dataset": DATASET}, timeout=60)
-    response.raise_for_status()
-    payload = response.json()
-    entries = payload.get("parquet_files")
-    if not isinstance(entries, list):
-        raise RuntimeError(f"Unexpected Dataset Viewer response keys: {sorted(payload)}")
+def discover():
+    session = requests.Session()
+    found = {s: [] for s in SPLITS}
+    params = {"recursive": "true", "expand": "false", "limit": "1000"}
+    url = API
+    while url:
+        response = session.get(url, params=params if url == API else None, timeout=60)
+        response.raise_for_status()
+        page = response.json()
+        if not isinstance(page, list):
+            raise RuntimeError("Unexpected Hugging Face Hub tree response")
+        for item in page:
+            path = item.get("path", "")
+            if not path.endswith(".parquet"):
+                continue
+            for split in SPLITS:
+                prefix = f"{CONFIG}/{split}/"
+                if path.startswith(prefix):
+                    found[split].append({
+                        "path": path,
+                        "size": item.get("size"),
+                        "url": f"https://huggingface.co/datasets/{DATASET}/resolve/{quote(BRANCH, safe='')}/{quote(path, safe='/')}"
+                    })
+        link = response.links.get("next", {}).get("url")
+        url = link
+    for split, files in found.items():
+        files.sort(key=lambda x: x["path"])
+        if not files:
+            raise RuntimeError(f"No parquet files found for {CONFIG}/{split}; no partial totals reported")
+    return found
 
-    result = {split: [] for split in SPLITS}
-    for entry in entries:
-        if entry.get("config") != CONFIG:
-            continue
-        split = entry.get("split")
-        url = entry.get("url")
-        if split in result and isinstance(url, str) and url.startswith("https://"):
-            result[split].append({
-                "filename": entry.get("filename") or urlparse(url).path.rsplit("/", 1)[-1],
-                "url": url,
-                "size": entry.get("size"),
-            })
-    for split, shards in result.items():
-        shards.sort(key=lambda item: item["filename"])
-        if not shards:
-            raise RuntimeError(
-                f"No Parquet shards discovered for config={CONFIG}, split={split}. "
-                "Refusing to report partial or misleading counts."
-            )
-    return result
 
-
-def audit_shard(split: str, shard: dict) -> dict:
+def audit_file(split, item):
     fs = fsspec.filesystem("https")
-    last_error = None
+    last = None
     for attempt in range(3):
         try:
-            with fs.open(shard["url"], "rb", block_size=8 * 1024 * 1024) as source:
-                parquet = pq.ParquetFile(source)
-                available = set(parquet.schema.names)
-                missing = sorted(set(COLUMNS) - available)
+            with fs.open(item["url"], "rb", block_size=8 * 1024 * 1024) as src:
+                pf = pq.ParquetFile(src)
+                missing = sorted(set(COLUMNS) - set(pf.schema.names))
                 if missing:
-                    raise RuntimeError(f"Required metadata columns missing: {missing}")
+                    raise RuntimeError(f"Missing metadata columns: {missing}")
                 counts = defaultdict(int)
                 valid_counts = defaultdict(int)
-                speakers = defaultdict(set)
-                rows = 0
-                valid_rows = 0
-                for batch in parquet.iter_batches(batch_size=65536, columns=list(COLUMNS)):
-                    data = batch.to_pydict()
-                    for keyword, speaker, is_valid in zip(
-                        data["keyword"], data["speaker_id"], data["is_valid"]
-                    ):
+                speaker_sets = defaultdict(set)
+                rows = valid_rows = 0
+                for batch in pf.iter_batches(batch_size=65536, columns=list(COLUMNS)):
+                    d = batch.to_pydict()
+                    for word_raw, speaker, valid_raw in zip(d["keyword"], d["speaker_id"], d["is_valid"]):
                         rows += 1
-                        word = normalize(keyword)
-                        valid = is_valid is True or str(is_valid).strip().casefold() == "true"
-                        if valid:
-                            valid_rows += 1
+                        word = normalize(word_raw)
+                        valid = valid_raw is True or str(valid_raw).strip().casefold() == "true"
+                        valid_rows += int(valid)
                         if word in TARGETS:
                             counts[word] += 1
-                            if valid:
-                                valid_counts[word] += 1
+                            valid_counts[word] += int(valid)
                             if speaker is not None and str(speaker).strip():
-                                speakers[word].add(str(speaker).strip())
+                                speaker_sets[word].add(str(speaker).strip())
             return {
-                "filename": shard["filename"],
-                "rows_scanned": rows,
-                "valid_rows": valid_rows,
-                "targets": {
-                    word: {
-                        "all_rows": counts[word],
-                        "valid_rows": valid_counts[word],
-                        "unique_speakers": len(speakers[word]),
-                    } for word in TARGETS
-                },
-                "speaker_ids": {word: sorted(speakers[word]) for word in TARGETS},
-                "audio_column_read": False,
+                "path": item["path"], "rows": rows, "valid_rows": valid_rows,
+                "counts": {w: {"all": counts[w], "valid": valid_counts[w],
+                               "speakers": sorted(speaker_sets[w])} for w in TARGETS},
+                "audio_column_read": False
             }
         except Exception as exc:
-            last_error = exc
+            last = exc
             if attempt < 2:
                 time.sleep(2 ** attempt)
-    raise RuntimeError(f"{split}/{shard['filename']}: {last_error}") from last_error
+    raise RuntimeError(f"{split}/{item['path']}: {last}") from last
 
 
-def main() -> int:
-    shards = discover_shards()
-    report = {
-        "dataset": DATASET,
-        "config": CONFIG,
-        "method": "Dataset Viewer shard discovery + Parquet metadata projection",
-        "normalization": "Unicode NFKC + strip + casefold; exact equality",
-        "columns_read": list(COLUMNS),
-        "audio_column_read": False,
-        "shard_discovery": "complete list returned by Dataset Viewer /parquet endpoint",
-        "splits": [],
-    }
-    global_speakers = {word: set() for word in TARGETS}
-    totals = {
-        word: {"all_rows": 0, "valid_rows": 0}
-        for word in TARGETS
-    }
-
+def main():
+    files = discover()
+    report = {"dataset": DATASET, "config": CONFIG, "discovery": "Hugging Face Hub repository tree",
+              "columns_read": list(COLUMNS), "audio_column_read": False, "complete": False,
+              "splits": []}
+    grand = {w: {"all": 0, "valid": 0, "speakers": set()} for w in TARGETS}
     for split in SPLITS:
-        shard_reports = []
-        split_speakers = {word: set() for word in TARGETS}
-        split_totals = {word: {"all_rows": 0, "valid_rows": 0} for word in TARGETS}
-        split_rows = 0
-        for shard in shards[split]:
-            item = audit_shard(split, shard)
-            shard_reports.append(item)
-            split_rows += item["rows_scanned"]
-            for word in TARGETS:
-                values = item["targets"][word]
-                split_totals[word]["all_rows"] += values["all_rows"]
-                split_totals[word]["valid_rows"] += values["valid_rows"]
-                split_speakers[word].update(item["speaker_ids"][word])
-                global_speakers[word].update(item["speaker_ids"][word])
-        for word in TARGETS:
-            totals[word]["all_rows"] += split_totals[word]["all_rows"]
-            totals[word]["valid_rows"] += split_totals[word]["valid_rows"]
+        file_results = [audit_file(split, item) for item in files[split]]
+        split_totals = {w: {"all": 0, "valid": 0, "speakers": set()} for w in TARGETS}
+        rows = 0
+        for result in file_results:
+            rows += result["rows"]
+            for w in TARGETS:
+                c = result["counts"][w]
+                split_totals[w]["all"] += c["all"]
+                split_totals[w]["valid"] += c["valid"]
+                split_totals[w]["speakers"].update(c["speakers"])
+                grand[w]["all"] += c["all"]
+                grand[w]["valid"] += c["valid"]
+                grand[w]["speakers"].update(c["speakers"])
         report["splits"].append({
-            "split": split,
-            "shard_count": len(shard_reports),
-            "rows_scanned": split_rows,
-            "targets": {
-                word: {
-                    **split_totals[word],
-                    "unique_speakers": len(split_speakers[word]),
-                } for word in TARGETS
-            },
-            "shards": shard_reports,
+            "split": split, "shard_count": len(file_results), "rows_scanned": rows,
+            "targets": {w: {"all_rows": split_totals[w]["all"],
+                            "valid_rows": split_totals[w]["valid"],
+                            "unique_speakers": len(split_totals[w]["speakers"])} for w in TARGETS},
+            "files": [{k: v for k, v in r.items() if k != "counts"} |
+                      {"targets": {w: {a: b for a, b in r["counts"][w].items() if a != "speakers"}
+                                   | {"unique_speakers": len(r["counts"][w]["speakers"])}
+                                   for w in TARGETS}} for r in file_results]
         })
-
-    report["totals"] = {
-        word: {
-            **totals[word],
-            "unique_speakers_across_splits": len(global_speakers[word]),
-        } for word in TARGETS
-    }
+    report["totals"] = {w: {"all_rows": grand[w]["all"], "valid_rows": grand[w]["valid"],
+                            "unique_speakers_across_splits": len(grand[w]["speakers"])} for w in TARGETS}
     report["complete"] = True
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0
 
 
 if __name__ == "__main__":
     try:
-        raise SystemExit(main())
+        main()
     except Exception as exc:
         print(json.dumps({"complete": False, "error": f"{type(exc).__name__}: {exc}"}), file=sys.stderr)
         raise SystemExit(1)
