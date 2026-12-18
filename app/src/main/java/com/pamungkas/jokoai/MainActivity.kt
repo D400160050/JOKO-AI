@@ -260,8 +260,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setText(SecureApiKey.read(this@MainActivity))
         }
         box.addView(key)
-        box.addView(TextView(this).apply { text = "Gunakan Gemini API key dari Google AI Studio. Pastikan penggunaan tetap pada Free Tier." })
-        box.addView(TextView(this).apply { text = "Gunakan API key Gemini dari Google AI Studio. Pilih proyek Free Tier dan jangan aktifkan billing jika ingin tetap gratis." })
+        box.addView(TextView(this).apply {
+            text = "Masukkan Gemini API key untuk mengaktifkan percakapan. Profil suara dapat diubah kapan saja."
+        })
         box.addView(TextView(this).apply { text = "Profil suara JOKO-CHAN (suara bawaan Android)" })
         val voices = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -269,25 +270,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setSelection(prefs.getInt("voice_profile", 0).coerceIn(0, 2))
         }
         box.addView(voices)
+        val advanced = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val neuralEnabled = CheckBox(this).apply {
             text = "Gunakan suara neural dari PC (eksperimental)"
             isChecked = prefs.getBoolean("neural_tts_enabled", false)
         }
-        box.addView(neuralEnabled)
+        advanced.addView(neuralEnabled)
         val neuralUrl = EditText(this).apply {
-            hint = "Alamat HTTPS server TTS, contoh https://nama-host:8765"
+            hint = "Alamat HTTPS server TTS"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setText(prefs.getString("neural_tts_url", "").orEmpty())
         }
-        box.addView(neuralUrl)
+        advanced.addView(neuralUrl)
         val neuralToken = EditText(this).apply {
             hint = "Token server TTS"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        box.addView(neuralToken)
-        box.addView(TextView(this).apply {
-            text = "Server wajib HTTPS dengan sertifikat TLS yang dipercaya Android. Jika server tidak tersedia, JOKO otomatis memakai suara bawaan HP. Jangan masukkan alamat server publik yang tidak kamu percaya."
+        advanced.addView(neuralToken)
+        advanced.addView(TextView(this).apply {
+            text = "Opsional. Server harus memakai HTTPS tepercaya. Jika tidak tersedia, JOKO kembali memakai suara HP."
         })
+        advanced.visibility = View.GONE
+        val advancedToggle = Button(this).apply {
+            text = "Pengaturan lanjutan: suara PC"
+            setOnClickListener {
+                advanced.visibility = if (advanced.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
+        box.addView(advancedToggle)
+        box.addView(advanced)
         AlertDialog.Builder(this).setTitle("Pengaturan JOKO • Gemini & Suara").setView(box)
             .setPositiveButton("Simpan") { _, _ ->
                 try {
