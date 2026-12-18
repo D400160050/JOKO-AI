@@ -216,7 +216,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val selectedSpeaker = presets.selectedItemPosition
+                val selectedSpeaker = 5 + presets.selectedItemPosition
                 val textToSpeak = phrase.text.toString().trim()
                 if (!SupertonicModelManager.isInstalled(this@MainActivity)) {
                     status.text = "Unduh model terlebih dahulu."
