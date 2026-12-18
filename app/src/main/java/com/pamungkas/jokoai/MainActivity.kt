@@ -226,17 +226,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     status.text = "Masukkan kalimat uji terlebih dahulu."
                     return@setOnClickListener
                 }
-                status.text = "Memuat mesin dan membuat suara F${presets.selectedItemPosition + 1}..."
+                status.text = "Menyiapkan mesin suara..."
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
                 thread(name = "joko-supertonic-synthesis") {
                     try {
                         val engine = supertonicEngine ?: SupertonicVoiceEngine(this@MainActivity).also { supertonicEngine = it }
+                        runOnUiThread { status.text = "Memuat model Supertonic..." }
+                        check(engine.ensureLoaded()) { "Model suara belum siap." }
+                        val speakerCount = engine.numSpeakers
+                        check(selectedSpeaker < speakerCount) {
+                            "Preset F${presets.selectedItemPosition + 1} tidak tersedia. Jumlah suara model: $speakerCount."
+                        }
+                        runOnUiThread { status.text = "Membuat suara F${presets.selectedItemPosition + 1}..." }
                         val audio = engine.synth(textToSpeak, selectedSpeaker)
-                            ?: error("Model belum siap.")
+                            ?: error("Sintesis tidak menghasilkan audio.")
+                        check(audio.sampleRate > 0 && audio.samples.isNotEmpty()) { "Hasil audio kosong atau formatnya tidak valid." }
+
+                        runOnUiThread { status.text = "Menyiapkan pemutaran audio..." }
+                        val pcm16 = ShortArray(audio.samples.size) { index ->
+                            (audio.samples[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                        }
                         val minBuffer = AudioTrack.getMinBufferSize(
-                            audio.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT
+                            audio.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
                         )
-                        check(minBuffer > 0) { "Format audio tidak didukung perangkat." }
+                        check(minBuffer > 0) { "Perangkat menolak format audio PCM 16-bit." }
                         val track = AudioTrack.Builder()
                             .setAudioAttributes(AudioAttributes.Builder()
                                 .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -244,16 +257,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .setAudioFormat(AudioFormat.Builder()
                                 .setSampleRate(audio.sampleRate)
                                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                .setEncoding(AudioFormat.ENCODING_PCM_FLOAT).build())
-                            .setBufferSizeInBytes(maxOf(minBuffer, audio.samples.size * 4))
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                            .setBufferSizeInBytes(maxOf(minBuffer, pcm16.size * 2))
                             .setTransferMode(AudioTrack.MODE_STATIC)
                             .build()
-                        testAudioTrack?.release()
+                        check(track.state == AudioTrack.STATE_INITIALIZED) {
+                            track.release()
+                            "AudioTrack gagal diinisialisasi."
+                        }
+                        testAudioTrack?.let { oldTrack ->
+                            try { oldTrack.pause(); oldTrack.flush(); oldTrack.release() } catch (_: Exception) { }
+                        }
                         testAudioTrack = track
-                        track.write(audio.samples, 0, audio.samples.size, AudioTrack.WRITE_BLOCKING)
+                        val written = track.write(pcm16, 0, pcm16.size, AudioTrack.WRITE_BLOCKING)
+                        check(written == pcm16.size) { "Data audio tidak tertulis lengkap ($written/${pcm16.size})." }
                         track.play()
                         runOnUiThread {
-                            status.text = "Memutar preset F${presets.selectedItemPosition + 1}. Dengarkan karakter suaranya."
+                            status.text = "Suara F${presets.selectedItemPosition + 1} sedang diputar."
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                         }
                     } catch (e: Exception) {
