@@ -31,7 +31,7 @@ android {
 dependencies {
     implementation 'com.github.msnilsen:openwakeword-android:0.1.0'
     // Offline Supertonic 3 inference; model weights are downloaded separately after user action.
-    implementation 'com.github.k2-fsa:sherpa-onnx:v1.13.8'
+    implementation 'com.github.k2-fsa:sherpa-onnx:v1.13.3'
     // Android AAR already contains JVM API classes; exclude duplicate JVM artifact.
     configurations.configureEach {
         exclude group: 'com.github.k2-fsa.sherpa-onnx', module: 'sherpa-onnx-jvm'
