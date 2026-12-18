@@ -64,3 +64,23 @@ Keep the 2.6 GB Chatterbox route as a high-quality-language candidate, and Piper
 - No API/network call is made during synthesis.
 - Measured latency, memory use, and thermal behavior are acceptable.
 - Android TTS fallback still works when the model is unavailable.
+
+## Additional Android runtime candidate review (18 Dec 2026)
+
+### HayaiTTS / sherpa-onnx
+The HayaiTTS Android project documents a Kotlin Android TTS service built on sherpa-onnx, with downloadable voice bundles, per-voice SHA-256 verification, offline synthesis, and audition clips. It lists voice families including Piper, Kokoro, Matcha, Supertonic, ZipVoice, and Pocket. It also documents reference-audio cloning for supported ZipVoice/Pocket bundles, requiring mono reference audio plus the exact reference transcript. This is a useful implementation reference for a future JOKO runtime adapter, not a drop-in dependency or proof that its current catalog contains a suitable Indonesian voice.
+
+Important gates before adoption:
+- Inspect the live model catalog for an Indonesian voice, exact model family, speaker sample, bundle size, and license.
+- Verify the specific bundle supports Indonesian synthesis; language tags on a generic multilingual catalog are not enough.
+- For reference-audio cloning, confirm the speaker has authorized that use and supply an accurate transcript. The TikTok clip remains a broad style reference until those rights and transcript are established.
+- Check the GPL-3.0 license implications before copying or linking sherpa-onnx runtime code into JOKO. Individual voice licenses vary.
+- Build an isolated adapter only after the selected model bundle and API version are pinned.
+
+### Other candidates checked
+- Marmalade TTS / Pocket TTS: its current published language list is English, German, French, Spanish, Portuguese, Italian, Dutch, and Japanese; Indonesian is not listed, so it is not selected for JOKO's Indonesian output.
+- Google AI Edge Gallery's November 2026 announcement describes expressive on-device TTS and compact speech bundles, but the cited announcement does not establish an Indonesian voice in the exact Android API/model package required by JOKO. Keep it as research only.
+- Supertonic Android community app claims multilingual support and offline operation, but a standalone app's claims do not prove an embeddable, license-compatible runtime/model bundle for JOKO. Do not integrate it without checking upstream model languages, API, and licenses.
+
+Decision: HayaiTTS/sherpa-onnx is the strongest Android implementation reference found so far because it documents an actual Android runtime, voice catalog, checksums, and reference-audio workflow. It is not yet an approved JOKO voice engine. Continue with catalog-level Indonesian verification and exact sample audition before changing app dependencies.
+
