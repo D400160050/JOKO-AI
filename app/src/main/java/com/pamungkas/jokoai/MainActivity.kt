@@ -491,6 +491,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun askAI(prompt: String) {
+        // Jawab pertanyaan waktu dari jam sistem perangkat, bukan dari model AI.
+        val timeQuestion = prompt.lowercase(Locale("id", "ID"))
+            .replace("?", "").trim()
+        if (timeQuestion.contains("jam berapa") ||
+            timeQuestion == "sekarang jam berapa" ||
+            timeQuestion.contains("pukul berapa") ||
+            timeQuestion.contains("waktu sekarang")) {
+            val now = java.util.Date(System.currentTimeMillis())
+            val timeFormat = java.text.SimpleDateFormat("HH:mm", Locale("id", "ID"))
+            val dateFormat = java.text.SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("id", "ID"))
+            val zoneFormat = java.text.SimpleDateFormat("z", Locale("id", "ID"))
+            val answer = "Sekarang pukul ${timeFormat.format(now)} ${zoneFormat.format(now)}. Hari ini ${dateFormat.format(now)}."
+            addBubble("JOKO-CHAN: $answer")
+            if (voiceOn) {
+                setCharacterState(CharacterState.SPEAKING)
+                tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-device-time")
+            }
+            return
+        }
         val key = try { SecureApiKey.read(this) } catch (_: Exception) { "" }
         if (key.isBlank()) {
             addBubble("JOKO-CHAN: Gemini API key belum diisi. Buka Pengaturan untuk mengaturnya.")
