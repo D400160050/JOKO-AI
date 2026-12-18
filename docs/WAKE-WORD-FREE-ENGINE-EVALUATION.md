@@ -18,6 +18,10 @@ References:
 - Android microphone foreground-service requirements: https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
 - Android 14 foreground-service type requirements: https://developer.android.com/about/versions/14/changes/fgs-types-required
 
+## Additional candidate: sherpa-onnx KWS (2026-12-18)
+
+A separate technical evaluation has been added in `docs/SHERPA-ONNX-KWS-EVALUATION.md`. sherpa-onnx is now the preferred next proof-of-concept candidate because its Android sample exposes AudioRecord ownership to the app and its KWS decoder supports user-specified keyword lists. This is a runtime/lifecycle advantage, not proof of Indonesian recognition accuracy. Its currently listed pretrained KWS models are Chinese/English or English, so Indonesian validation remains a release blocker.
+
 ## Candidate comparison
 
 | Candidate | No paid AccessKey | Android fit | "Hai JOKO" readiness | Decision |
