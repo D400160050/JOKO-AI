@@ -105,7 +105,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(Button(this).apply { text = "Pengaturan"; setOnClickListener { settingsDialog() } }, LinearLayout.LayoutParams(0, -2, 1f))
         base.addView(controls)
         base.addView(Button(this).apply {
-            text = "🎧 Tes Suara Anime JOKO (F1–F5)"
+            text = "🎧 Tes Suara JOKO (F1–F5 / M1–M5)"
             setOnClickListener { showSupertonicVoiceTest() }
         })
 
@@ -175,7 +175,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val presets = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("F1 • Perempuan 1", "F2 • Perempuan 2", "F3 • Perempuan 3", "F4 • Perempuan 4", "F5 • Perempuan 5"))
+                listOf("F1 • Perempuan 1", "F2 • Perempuan 2", "F3 • Perempuan 3", "F4 • Perempuan 4", "F5 • Perempuan 5", "M1 • Laki-laki 1", "M2 • Laki-laki 2", "M3 • Laki-laki 3", "M4 • Laki-laki 4", "M5 • Laki-laki 5"))
         }
         val phrase = EditText(this).apply {
             setText("Halo! Aku JOKO-CHAN. Senang sekali bisa ngobrol denganmu!")
@@ -220,7 +220,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val selectedPreset = presets.selectedItemPosition
                 // Supertonic 3: sid 0–4 = M1–M5, sid 5–9 = F1–F5.
-                val selectedSpeakerId = selectedPreset + 5
+                val selectedSpeakerId = if (selectedPreset < 5) selectedPreset + 5 else selectedPreset - 5
+                val selectedVoiceLabel = if (selectedPreset < 5) "F${selectedPreset + 1}" else "M${selectedPreset - 4}"
                 val textToSpeak = phrase.text.toString().trim()
                 if (!SupertonicModelManager.isInstalled(this@MainActivity)) {
                     status.text = "Unduh model terlebih dahulu."
@@ -241,10 +242,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         check(speakerCount >= 10) {
                             "Model harus menyediakan 10 speaker (M1–M5 dan F1–F5), tetapi terdeteksi $speakerCount."
                         }
-                        check(selectedSpeakerId in 5 until speakerCount) {
-                            "Preset F${selectedPreset + 1} / speaker ID $selectedSpeakerId tidak tersedia. Jumlah suara model: $speakerCount."
+                        check(selectedSpeakerId in 0 until speakerCount) {
+                            "Preset $selectedVoiceLabel / speaker ID $selectedSpeakerId tidak tersedia. Jumlah suara model: $speakerCount."
                         }
-                        runOnUiThread { status.text = "Membuat suara F${selectedPreset + 1} (speaker ID $selectedSpeakerId)..." }
+                        runOnUiThread { status.text = "Membuat suara $selectedVoiceLabel (speaker ID $selectedSpeakerId)..." }
                         val audio = engine.synth(textToSpeak, selectedSpeakerId)
                             ?: error("Sintesis tidak menghasilkan audio.")
                         check(audio.sampleRate > 0 && audio.samples.isNotEmpty()) { "Hasil audio kosong atau formatnya tidak valid." }
@@ -290,7 +291,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             offset += written
                         }
                         runOnUiThread {
-                            status.text = "Suara F${selectedPreset + 1} (speaker ID $selectedSpeakerId) sedang diputar."
+                            status.text = "Suara $selectedVoiceLabel (speaker ID $selectedSpeakerId) sedang diputar."
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                         }
                     } catch (e: Exception) {
@@ -431,12 +432,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         box.addView(TextView(this).apply {
             text = "Masukkan Gemini API key untuk mengaktifkan percakapan. Profil suara dapat diubah kapan saja."
         })
-        box.addView(TextView(this).apply { text = "Profil suara JOKO-CHAN (Supertonic 3 offline, perempuan)" })
+        box.addView(TextView(this).apply { text = "Profil suara JOKO-CHAN (Supertonic 3 offline: F1–F5 dan M1–M5)" })
         val voices = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Anime ceria • F1", "Perempuan lembut • F2", "Perempuan natural • F3",
-                "Perempuan cerah • F4", "Perempuan kalem • F5"))
-            setSelection(prefs.getInt("voice_profile", 0).coerceIn(0, 4))
+                listOf("F1 • Perempuan 1", "F2 • Perempuan 2", "F3 • Perempuan 3", "F4 • Perempuan 4", "F5 • Perempuan 5",
+                "M1 • Laki-laki 1", "M2 • Laki-laki 2", "M3 • Laki-laki 3", "M4 • Laki-laki 4", "M5 • Laki-laki 5"))
+            setSelection(prefs.getInt("voice_profile", 0).coerceIn(0, 9))
         }
         box.addView(voices)
         val advanced = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -483,7 +484,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     return@setPositiveButton
                 }
                 prefs.edit()
-                    .putInt("voice_profile", voices.selectedItemPosition.coerceIn(0, 4))
+                    .putInt("voice_profile", voices.selectedItemPosition.coerceIn(0, 9))
                     .putBoolean("neural_tts_enabled", neuralEnabled.isChecked)
                     .putString("neural_tts_url", url)
                     .apply()
@@ -519,8 +520,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 val engine = supertonicEngine ?: SupertonicVoiceEngine(this@MainActivity).also { supertonicEngine = it }
                 check(engine.ensureLoaded()) { "Model Supertonic belum siap." }
-                val profile = prefs.getInt("voice_profile", 0).coerceIn(0, 4)
-                val speakerId = profile + 5
+                val profile = prefs.getInt("voice_profile", 0).coerceIn(0, 9)
+                // UI: F1–F5 first, then M1–M5. Model speaker IDs: M=0–4, F=5–9.
+                val speakerId = if (profile < 5) profile + 5 else profile - 5
                 check(engine.numSpeakers >= 10) { "Model tidak menyediakan 10 profil suara." }
                 val audio = engine.synth(text, speakerId) ?: error("Sintesis suara kosong.")
                 check(audio.sampleRate > 0 && audio.samples.isNotEmpty()) { "Data audio tidak valid." }
