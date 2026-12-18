@@ -30,6 +30,9 @@ jobs:
       - name: Validate generated scene
         run: blender --background joko_chan_blockout.blend --python tools/blender/validate_joko_scene.py
 
+      - name: Audit character vertex weights
+        run: blender --background joko_chan_blockout.blend --python tools/blender/qa_joko_weights.py
+
       - name: Render neutral blockout preview
         run: |
           blender --background joko_chan_blockout.blend \
