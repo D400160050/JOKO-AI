@@ -31,6 +31,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var chatOn = true
     private var requestInProgress = false
     private var mainCharacterRenderer: CharacterRenderer? = null
+    private lateinit var wakeStatusView: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,6 +90,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(Button(this).apply { text = "Pengaturan"; setOnClickListener { settingsDialog() } }, LinearLayout.LayoutParams(0, -2, 1f))
         base.addView(controls)
 
+        wakeStatusView = TextView(this).apply {
+            text = "Hai JOKO: nonaktif"
+            textSize = 13f
+            setTextColor(0xFFBDA8FF.toInt())
+            setPadding(4, 8, 4, 4)
+        }
+        base.addView(wakeStatusView)
+        val wakeControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        wakeControls.addView(Button(this).apply {
+            text = "Aktifkan Hai JOKO"
+            setOnClickListener { requestWakeWordPermissionAndStart() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        wakeControls.addView(Button(this).apply {
+            text = "Jeda"
+            setOnClickListener { sendWakeWordCommand(WakeWordService.ACTION_PAUSE) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        wakeControls.addView(Button(this).apply {
+            text = "Berhenti"
+            setOnClickListener { sendWakeWordCommand(WakeWordService.ACTION_STOP) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        base.addView(wakeControls)
+
         chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         chatScroll = ScrollView(this).apply { addView(chat) }
         base.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -111,6 +134,64 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         setContentView(base)
         updateChatVisibility()
+        refreshWakeWordStatus()
+    }
+
+    private fun requestWakeWordPermissionAndStart() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 92)
+            return
+        }
+        startWakeWordService()
+    }
+
+    private fun startWakeWordService() {
+        val intent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            wakeStatusView.text = "Hai JOKO: menyiapkan layanan..."
+        } catch (error: Exception) {
+            wakeStatusView.text = "Hai JOKO: tidak dapat dimulai (${error.localizedMessage ?: "kesalahan"})"
+        }
+    }
+
+    private fun sendWakeWordCommand(action: String) {
+        try {
+            startService(Intent(this, WakeWordService::class.java).setAction(action))
+            refreshWakeWordStatus()
+        } catch (error: Exception) {
+            wakeStatusView.text = "Hai JOKO: ${error.localizedMessage ?: "layanan tidak tersedia"}"
+        }
+    }
+
+    private fun refreshWakeWordStatus() {
+        if (!::wakeStatusView.isInitialized) return
+        val status = prefs.getString(WakeWordService.KEY_STATUS, WakeWordStatus.STOPPED.name)
+        wakeStatusView.text = when (status) {
+            WakeWordStatus.LISTENING.name -> "Hai JOKO: AKTIF • mendengarkan secara lokal"
+            WakeWordStatus.PAUSED.name -> "Hai JOKO: dijeda"
+            WakeWordStatus.DETECTED.name -> "Hai JOKO: terdeteksi • buka aplikasi untuk bicara"
+            WakeWordStatus.PERMISSION_REQUIRED.name -> "Hai JOKO: izin mikrofon diperlukan"
+            WakeWordStatus.MODEL_MISSING.name -> "Hai JOKO: model suara belum tersedia"
+            WakeWordStatus.ERROR.name -> "Hai JOKO: terjadi kesalahan"
+            else -> "Hai JOKO: nonaktif"
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshWakeWordStatus()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 92) {
+            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) startWakeWordService()
+            else {
+                prefs.edit().putString(WakeWordService.KEY_STATUS, WakeWordStatus.PERMISSION_REQUIRED.name).apply()
+                refreshWakeWordStatus()
+            }
+        }
     }
 
     private fun updateChatVisibility() {
