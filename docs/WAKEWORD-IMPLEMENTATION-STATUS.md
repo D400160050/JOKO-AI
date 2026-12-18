@@ -1,28 +1,35 @@
 # Hai JOKO implementation status
 
 ## Verified repository state
-- The custom hai_joko.onnx model is not yet present in the Android assets.
-- One consented positive recording from the primary speaker has been prepared locally in the private dataset workspace; the audio itself is not committed to this repository.
-- The local sample is WAV PCM, mono, 16 kHz, 16-bit. It is a useful seed/reference clip, not enough to train or evaluate a dependable wake-word model.
-- The dataset manifest builder creates review candidates only; it does not inspect audio or certify labels.
-- The negative manifest unit tests cover target phrase filtering and path traversal.
+- The custom hai_joko.onnx model is not present in Android assets.
+- One consented real positive recording from the primary speaker is prepared locally; raw audio is not committed to GitHub.
+- Chatterbox Indonesian TTS smoke-test script, pinned revision default, and review-only synthetic manifest builder are present. They have not been executed in the user's PC environment.
+- Synthetic TTS candidates remain ungenerated/unreviewed; do not treat them as approved training samples.
+- The dataset validator checks WAV format/basic signal quality only; it cannot confirm phrase content, consent, or model accuracy.
+- Indonesian negative phrase text prompts are present; they are not audio samples and need review before use.
 
-## Recommended data strategy
-- Keep the primary speaker's real recordings local and private. Do not upload voice recordings to a third-party model-training service or commit them to GitHub.
-- Use the real recordings as pronunciation references and for held-out evaluation.
-- A Piper Indonesian voice (id_ID-news_tts-medium) exists, so a local TTS smoke test is a plausible next experiment. Confirm pronunciation and exact model/output license before using its audio for project training.
-- Important limitation: the upstream openWakeWord automatic training pipeline is designed and tested for English; its adversarial negative-text generation assumes English. Do not treat its stock automatic trainer as Indonesian-ready. See docs/INDONESIAN-WAKEWORD-TRAINING-SPIKE.md.
-- If the TTS smoke test passes, use a separately validated manual/custom feature-training path for Indonesian positives and properly licensed negative data.
-- The upstream sample config recommends at least 20,000 positive synthetic samples as a starting point (often 100,000+ is better); this is a reference training scale, not a guarantee of accuracy.
-- Collect 30–50 separate real positive clips from the primary consenting speaker across multiple sessions for pronunciation coverage and held-out evaluation, not as the entire training corpus.
-- Manually listen to every real clip, confirm its label and consent, then validate its technical format.
-- Keep raw audio and manifests private and local; do not commit them to GitHub.
+## Training path
+- A custom Indonesian detector is still required. The stock openWakeWord automatic trainer assumes English in parts of its pipeline; use a separately validated Indonesian data/feature path.
+- Keep real voice recordings local and private. Use the user's recording as pronunciation reference and held-out evaluation, not as the entire training set.
+- Do not use voice cloning or upload the user's voice to third-party services.
+- Verify model, training dataset, and generated-data license terms separately before distribution.
+- Keep all WAV files and local manifests out of GitHub.
+
+## Android runtime audit
+- The current Android adapter uses com.github.msnilsen:openwakeword-android:0.1.0.
+- Its documented custom classifier tensor contract is input [1,16,96], output [1,1].
+- Upstream build() does not load ONNX sessions; they initialize in the worker thread when start() is called.
+- Upstream worker catches/logs exceptions without a structured public startup/audio error callback; AudioRecord initialization failure can silently end the worker from the app's perspective.
+- stop() joins for up to 3 seconds but does not report confirmed worker termination.
+- Therefore current adapter prepare() does not prove detector readiness. Do not display LISTENING based only on prepare() or start() invocation.
+- See docs/ANDROID-WAKEWORD-RUNTIME-AUDIT.md for required fork/runtime decision and acceptance tests.
 
 ## Acceptance gates before enabling wake-word listening
-1. A custom Indonesian "Hai JOKO" model is trained and evaluated on held-out real recordings and noisy conditions.
-2. False accepts and false rejects are measured with a documented test set.
-3. Android microphone foreground-service lifecycle and runtime errors are observable.
-4. Microphone use is opt-in, visibly indicated, and can be paused or stopped.
-5. No raw audio is uploaded or retained by the wake-word pipeline.
+1. Custom Indonesian "Hai JOKO" model trained and evaluated on held-out real recordings and noisy conditions.
+2. False accepts/hour, misses, latency, CPU/memory, and battery impact measured.
+3. Runtime reports successful model loading and microphone capture; failures are visible.
+4. Microphone use is opt-in, visibly indicated, pausable and stoppable.
+5. No raw audio uploaded or retained by the wake-word pipeline.
+6. Stop-before-speech-recognition handoff is confirmed.
 
 Do not substitute an English pretrained model or a placeholder model for the custom phrase model.
