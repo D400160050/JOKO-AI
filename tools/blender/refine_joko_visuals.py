@@ -74,6 +74,22 @@ for s in (-1,1):
         strand.rotation_euler[1]=s*math.radians(8+j*5)
     curve("Hair_Streak",[(s*0.70,-0.06,2.96),(s*0.76,-0.01,2.63),(s*0.70,0.00,2.28)],hair_light,0.018)
 
+# Curved bob strands add a softer, swept silhouette around the cheeks.
+# Kept as separate editable curves in this blockout; final hair cards/sculpt
+# and deformation weights are still required for production.
+for side in (-1, 1):
+    curve("Bob_Face_Frame", [
+        (side*0.53,-0.48,2.78),
+        (side*0.67,-0.43,2.52),
+        (side*0.69,-0.34,2.20),
+        (side*0.57,-0.30,1.98),
+    ], hair_light, 0.035)
+    curve("Bob_Outer_Strand", [
+        (side*0.70,-0.12,2.72),
+        (side*0.78,-0.06,2.42),
+        (side*0.76,0.02,2.13),
+    ], hair, 0.045)
+
 # Headphone bridge and glowing center jewel.
 curve("Headphone_Arch",[(-0.68,0.06,2.72),(-0.52,0.04,3.12),(0,0.025,3.23),(0.52,0.04,3.12),(0.68,0.06,2.72)],black,0.075)
 uv("Headphone_Center_Jewel",(0,-0.035,3.20),(0.09,0.06,0.09),cyan)
