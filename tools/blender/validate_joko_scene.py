@@ -81,6 +81,15 @@ for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand", "Fringe_Fine_Strand"):
     check(sum(1 for o in bpy.context.scene.objects if o.name.startswith(prefix)) >= 2,
           "bob hairstyle detail exists: " + prefix)
 
+# Ensure the new face-framing strands are actual smooth curve geometry,
+# have visible bevel thickness, and exist on both sides of the face.
+for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand"):
+    strands = [o for o in bpy.context.scene.objects if o.name.startswith(prefix)]
+    check(len(strands) == 2 and all(o.type == "CURVE" for o in strands),
+          prefix + " has paired curve geometry")
+    check(all(o.data.bevel_depth > 0 for o in strands),
+          prefix + " has visible strand thickness")
+
 detail_names = ("Layered_Hair_Lock", "Jacket_Core", "Smile_Line", "RobotCat_Tail")
 for prefix in detail_names:
     check(any(o.name.startswith(prefix) for o in bpy.context.scene.objects),
