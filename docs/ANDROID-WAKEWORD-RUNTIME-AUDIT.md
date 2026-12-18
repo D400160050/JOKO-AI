@@ -40,7 +40,7 @@ A. Maintain a small, attributed project-local fork/patch of the Android library 
 
 B. Select another Android runtime whose public API reports those lifecycle/error events and whose custom classifier contract is compatible.
 
-Do not solve this by showing LISTENING immediately after calling start(). A foreground notification may say "Starting" until audio capture is positively confirmed; on failure it must transition to ERROR and stop microphone use.
+Do not solve this by showing LISTENING immediately after calling start(). The app now uses STARTING after service promotion and keeps the notification explicit that microphone readiness is not yet verified. The current upstream API still cannot promote this state to verified LISTENING; that requires a runtime patch or replacement with lifecycle callbacks. Foreground-service promotion exceptions now move the app to ERROR and stop the service.
 
 ## App integration acceptance tests
 
@@ -60,6 +60,7 @@ Do not solve this by showing LISTENING immediately after calling start(). A fore
 - AndroidManifest declares RECORD_AUDIO, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MICROPHONE, and a WakeWordService microphone type.
 - A manifest declaration alone does not implement the service or establish that Android will permit microphone startup from every app state.
 - targetSdk 33 is a prototype setting; revisit target SDK and current Android microphone foreground-service restrictions before release.
+- On Android 14+ (API 34+), microphone foreground services are subject to while-in-use restrictions. The app should start this service only from a visible, user-initiated activity flow; a granted RECORD_AUDIO check alone does not authorize background creation. See the Android restrictions reference below.
 
 ## References
 
@@ -67,3 +68,4 @@ Do not solve this by showing LISTENING immediately after calling start(). A fore
 - Android port implementation: https://github.com/msnilsen/openwakeword-android/blob/main/openwakeword/src/main/java/com/openwakeword/OpenWakeWord.kt
 - Android 14 foreground-service type requirements: https://developer.android.com/about/versions/14/changes/fgs-types-required
 - Android while-in-use restrictions: https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
+- Android foreground-service microphone type and runtime prerequisites: https://developer.android.com/about/versions/14/changes/fgs-types-required
