@@ -1,22 +1,22 @@
 # JOKO local Chatterbox TTS bridge
 
-This is an experimental PC-hosted TTS bridge for the Android app. It is not
-bundled into the APK. The PC and Poco F7 must be on the same trusted Wi-Fi/LAN.
+Experimental PC-hosted Indonesian TTS for JOKO AI. The model is not bundled
+into the APK. Android and PC must be able to reach each other on a trusted
+private network or private VPN.
 
-## Safety and scope
+## Safety
 
-- Uses the pinned Indonesian Chatterbox fine-tune revision `15027c1`.
-- Accepts text only; it does not accept reference audio or perform voice cloning.
-- Requires a bearer token and should only be exposed on a trusted local network.
-- Do not port-forward this service to the public internet.
-- This is a natural Indonesian TTS candidate, not a verified anime-style voice.
-  Listen to generated samples before deciding whether to use it as JOKO-CHAN's voice.
-- The first run downloads model files from Hugging Face. Keep generated audio local.
+- Pinned Indonesian fine-tune revision: `15027c1`.
+- Text-only API; no reference audio or voice cloning.
+- Android client requires HTTPS and a bearer token.
+- Never port-forward this service to the public internet.
+- The model is a natural Indonesian TTS candidate, not a verified anime voice.
+- First synthesis downloads model files from Hugging Face.
 
-## PC setup
+## PC preparation
 
 Use Python 3.11 in a dedicated virtual environment. Install a PyTorch and
-torchaudio build compatible with the PC's NVIDIA CUDA driver first, then run:
+torchaudio build compatible with the NVIDIA driver first:
 
 ```powershell
 py -3.11 -m venv .venv
@@ -25,33 +25,53 @@ python -m pip install --upgrade pip
 pip install -r tools/chatterbox_server/requirements.txt
 ```
 
-Set a private token in the current PowerShell session, then start the service:
+## HTTPS setup
+
+The Android client uses the normal Android TLS trust store. Obtain a certificate
+for a private hostname that resolves to the PC, with a certificate chain trusted
+by Android. A self-signed certificate is normally rejected. Do not disable
+certificate validation or use a trust-all certificate manager. A private VPN
+with a managed HTTPS hostname is another option.
+
+Set a long random token and run Uvicorn with the certificate and private key:
 
 ```powershell
 $env:JOKO_TTS_TOKEN = "replace-with-a-long-random-token"
-uvicorn tools.chatterbox_server.server:app --host 0.0.0.0 --port 8765
+uvicorn tools.chatterbox_server.server:app --host 0.0.0.0 --port 8765 --ssl-certfile "C:\path\to\fullchain.pem" --ssl-keyfile "C:\path\to\private-key.pem"
 ```
 
-The first synthesis loads the model and may take time. Check
-`http://127.0.0.1:8765/health` from the PC. Keep Windows Firewall limited to
-the private network and port 8765. Do not share the token publicly.
+Check `https://YOUR-PRIVATE-HOSTNAME:8765/health` from a device that trusts
+the certificate. Restrict Windows Firewall to the private network and port
+8765. Never publish the token or private key.
+
+## Android setup
+
+In JOKO AI > Pengaturan:
+1. Enable **Gunakan suara neural dari PC (eksperimental)**.
+2. Enter the HTTPS base URL, e.g. `https://YOUR-PRIVATE-HOSTNAME:8765`.
+3. Enter the same bearer token as `JOKO_TTS_TOKEN`.
+4. Save. If the server cannot be reached or audio playback fails, JOKO falls
+   back to Android's built-in TTS.
+
+The Android client checks for an HTTPS URL, verifies the WAV content type,
+limits downloads to 20 MB, and stores the token encrypted with Android Keystore.
+It sends only reply text, never microphone recordings.
 
 ## API
 
-`POST /tts` with header `Authorization: Bearer <token>` and JSON body:
+`POST /tts`, header `Authorization: Bearer <token>`, JSON body:
 
 ```json
 {"text":"Hai! Aku JOKO-CHAN. Senang bertemu denganmu!"}
 ```
 
-A successful response is `audio/wav`. The Android client integration is a
-separate next step after the PC smoke test confirms model loading, Indonesian
-pronunciation, latency, and available VRAM. If CUDA runs out of memory, close
-GPU-heavy applications or test CPU mode (which may be slow).
+Success returns `audio/wav`. The server disables interactive API docs and
+rejects generated WAV responses larger than 20 MB. CUDA out-of-memory errors
+return a service-unavailable response; CPU fallback may be slow.
 
-## Known limitations
+## Limitations and test status
 
-This bridge does not make the model anime-like by itself. The Indonesian
-fine-tune is being evaluated for pronunciation and naturalness only. A distinct
-expressive anime character voice may require a suitable expressive model or
-licensed voice design and a separate listening evaluation.
+The Indonesian fine-tune may sound natural but is not confirmed to sound like
+anime. Evaluate pronunciation, expressiveness, latency, and VRAM after running
+the PC smoke test. The PC model and end-to-end Android playback have not yet
+been tested. Keep the neural option off until a trusted HTTPS endpoint exists.
