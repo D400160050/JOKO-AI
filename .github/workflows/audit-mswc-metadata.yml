@@ -1,0 +1,23 @@
+name: Audit Indonesian MSWC keyword metadata
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/wakeword-foreground-service
+    paths:
+      - "tools/query_mswc_viewer.py"
+      - ".github/workflows/audit-mswc-metadata.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Query public metadata only
+        run: python tools/query_mswc_viewer.py
