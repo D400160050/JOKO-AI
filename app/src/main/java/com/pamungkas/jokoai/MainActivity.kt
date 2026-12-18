@@ -177,6 +177,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("F1 • Perempuan 1", "F2 • Perempuan 2", "F3 • Perempuan 3", "F4 • Perempuan 4", "F5 • Perempuan 5", "M1 • Laki-laki 1", "M2 • Laki-laki 2", "M3 • Laki-laki 3", "M4 • Laki-laki 4", "M5 • Laki-laki 5"))
         }
+        val style = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Anime kawaii • ceria (contoh F1)", "Lembut natural • kalem (contoh F2)"))
+        }
         val phrase = EditText(this).apply {
             setText("Halo! Aku JOKO-CHAN. Senang sekali bisa ngobrol denganmu!")
             setTextColor(0xFF241A35.toInt())
@@ -186,6 +190,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(progress)
         layout.addView(TextView(this).apply { text = "Pilih preset suara:"; setTextColor(0xFF241A35.toInt()) })
         layout.addView(presets)
+        layout.addView(TextView(this).apply { text = "Coba dua gaya suara perempuan:"; setTextColor(0xFF241A35.toInt()) })
+        layout.addView(style)
+        layout.addView(TextView(this).apply { text = "Anime kawaii memakai contoh F1 dengan tempo sedikit lebih cepat; Lembut natural memakai contoh F2 dengan tempo sedikit lebih pelan."; setTextColor(0xFF5A5068.toInt()); textSize = 12f })
         layout.addView(TextView(this).apply { text = "Kalimat uji Bahasa Indonesia:"; setTextColor(0xFF241A35.toInt()) })
         layout.addView(phrase)
         val dialog = AlertDialog.Builder(this)
@@ -221,8 +228,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val selectedPreset = presets.selectedItemPosition
                 // Hasil uji perangkat: sid 0–4 = F1–F5, sid 5–9 = M1–M5.
                 // UI menampilkan F1–F5 pada indeks 0–4, lalu M1–M5 pada indeks 5–9.
-                val selectedSpeakerId = selectedPreset
-                val selectedVoiceLabel = if (selectedPreset < 5) "F${selectedPreset + 1}" else "M${selectedPreset - 4}"
+                val isFemalePreset = selectedPreset < 5
+                val selectedStyle = style.selectedItemPosition
+                // Demo dua karakter: kawaii menggunakan F1, natural menggunakan F2.
+                // Profil laki-laki tetap mengikuti preset yang dipilih.
+                val selectedSpeakerId = if (isFemalePreset) selectedStyle else selectedPreset
+                val selectedSpeed = if (isFemalePreset && selectedStyle == 0) 1.06f else if (isFemalePreset) 0.96f else 1.0f
+                val selectedVoiceLabel = if (isFemalePreset) {
+                    if (selectedStyle == 0) "Anime kawaii (F1)" else "Lembut natural (F2)"
+                } else "M${selectedPreset - 4}"
                 val textToSpeak = phrase.text.toString().trim()
                 if (!SupertonicModelManager.isInstalled(this@MainActivity)) {
                     status.text = "Unduh model terlebih dahulu."
@@ -247,7 +261,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             "Preset $selectedVoiceLabel / speaker ID $selectedSpeakerId tidak tersedia. Jumlah suara model: $speakerCount."
                         }
                         runOnUiThread { status.text = "Membuat suara $selectedVoiceLabel (speaker ID $selectedSpeakerId)..." }
-                        val audio = engine.synth(textToSpeak, selectedSpeakerId)
+                        val audio = engine.synth(textToSpeak, selectedSpeakerId, speed = selectedSpeed)
                             ?: error("Sintesis tidak menghasilkan audio.")
                         check(audio.sampleRate > 0 && audio.samples.isNotEmpty()) { "Hasil audio kosong atau formatnya tidak valid." }
 
