@@ -219,8 +219,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val selectedPreset = presets.selectedItemPosition
-                // Supertonic 3: sid 0–4 = M1–M5, sid 5–9 = F1–F5.
-                val selectedSpeakerId = if (selectedPreset < 5) selectedPreset + 5 else selectedPreset - 5
+                // Hasil uji perangkat: sid 0–4 = F1–F5, sid 5–9 = M1–M5.
+                // UI menampilkan F1–F5 pada indeks 0–4, lalu M1–M5 pada indeks 5–9.
+                val selectedSpeakerId = selectedPreset
                 val selectedVoiceLabel = if (selectedPreset < 5) "F${selectedPreset + 1}" else "M${selectedPreset - 4}"
                 val textToSpeak = phrase.text.toString().trim()
                 if (!SupertonicModelManager.isInstalled(this@MainActivity)) {
@@ -521,8 +522,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val engine = supertonicEngine ?: SupertonicVoiceEngine(this@MainActivity).also { supertonicEngine = it }
                 check(engine.ensureLoaded()) { "Model Supertonic belum siap." }
                 val profile = prefs.getInt("voice_profile", 0).coerceIn(0, 9)
-                // UI: F1–F5 first, then M1–M5. Model speaker IDs: M=0–4, F=5–9.
-                val speakerId = if (profile < 5) profile + 5 else profile - 5
+                // Pemetaan terverifikasi dari hasil uji POCO F7: F1–F5 = sid 0–4, M1–M5 = sid 5–9.
+                val speakerId = profile
                 check(engine.numSpeakers >= 10) { "Model tidak menyediakan 10 profil suara." }
                 val audio = engine.synth(text, speakerId) ?: error("Sintesis suara kosong.")
                 check(audio.sampleRate > 0 && audio.samples.isNotEmpty()) { "Data audio tidak valid." }
