@@ -20,6 +20,17 @@ These are community integrations, not an official POCO F7 compatibility guarante
 5. Offline behavior: Model download requires internet once. After all assets are downloaded and verified, inference should be tested in airplane mode. Gemini conversation still requires internet; offline TTS only reads text already available locally.
 6. Licensing: The upstream Chatterbox model card identifies MIT licensing. Preserve the upstream notices for redistributed code/weights and review the exact license of any community conversion and voice-conditioning samples separately. Do not bundle demo/reference recordings without confirmed rights.
 
+## Smaller Indonesian candidate review (18 Dec 2026)
+
+### Piper Indonesian Q8
+A quantized Indonesian Piper ONNX voice is listed at about 15.75 MiB for the acoustic model, with a separate config and an eSpeak NG phonemizer requirement. The voice is described as an Indonesian news-reading voice, not a cute conversational anime character. A separate Piper catalog lists an Indonesian female news voice, but the exact downloadable artifact, voice license, phonemizer integration, and Android runtime still need verification. This is a lightweight pronunciation/latency research candidate, not an approved JOKO-CHAN voice.
+
+### Kokoro / KittenTTS nano
+Google's Android streaming sample reports KittenTTS nano at about 32 MB FP16 and a Pixel 8a CPU/XNNPACK time-to-first-audio around 370 ms. This is a useful small-model Android reference, but the sample's documented voices/locales do not establish Indonesian support. Kokoro's published locale list likewise does not include Indonesian in the referenced MediaPipe model catalog. Do not choose it for Indonesian output based on size alone.
+
+### Decision for JOKO
+Keep the 2.6 GB Chatterbox route as a high-quality-language candidate, and Piper as a small Indonesian baseline for comparison. Do not replace the desired anime voice with a newsreader voice just to reduce storage. First compare actual Indonesian audio samples, voice style, licensing, and Android feasibility. Model files remain optional separate downloads, never embedded in the base APK.
+
 ## Safe integration sequence
 - Keep the existing Android TTS and PC neural TTS paths intact.
 - Add an isolated OnDeviceTtsEngine interface and model manager only after selecting a pinned, internally consistent model/runtime release.
