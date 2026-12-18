@@ -71,6 +71,11 @@ check(len(robot_bound) >= 4, "robot companion mesh parts bound to robot rig")
 
 
 # Visual detail pass and companion detail rig checks.
+# Approved-reference face framing checks.
+for prefix in ("Upper_Lash", "Brow_Soft", "Eye_Secondary_Glint", "Headphone_Center_Jewel"):
+    check(any(o.name.startswith(prefix) for o in bpy.context.scene.objects),
+          "approved visual detail exists: " + prefix)
+
 detail_names = ("Layered_Hair_Lock", "Jacket_Core", "Smile_Line", "RobotCat_Tail")
 for prefix in detail_names:
     check(any(o.name.startswith(prefix) for o in bpy.context.scene.objects),
