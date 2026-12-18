@@ -34,6 +34,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var neuralTts: LocalNeuralTts
     @Volatile private var supertonicEngine: SupertonicVoiceEngine? = null
     @Volatile private var testAudioTrack: AudioTrack? = null
+    @Volatile private var conversationAudioTrack: AudioTrack? = null
     private val prefs by lazy { getSharedPreferences("joko", MODE_PRIVATE) }
     private var voiceOn = true
     private var chatOn = true
@@ -85,6 +86,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (!voiceOn) {
                     tts.stop()
                     if (::neuralTts.isInitialized) neuralTts.stop()
+                    stopSupertonicPlayback()
                     setCharacterState(CharacterState.IDLE)
                 }
             }
@@ -429,11 +431,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         box.addView(TextView(this).apply {
             text = "Masukkan Gemini API key untuk mengaktifkan percakapan. Profil suara dapat diubah kapan saja."
         })
-        box.addView(TextView(this).apply { text = "Profil suara JOKO-CHAN (suara bawaan Android)" })
+        box.addView(TextView(this).apply { text = "Profil suara JOKO-CHAN (Supertonic 3 offline, perempuan)" })
         val voices = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Ceria anime • perempuan", "Perempuan natural", "Suara sistem"))
-            setSelection(prefs.getInt("voice_profile", 0).coerceIn(0, 2))
+                listOf("Anime ceria • F1", "Perempuan lembut • F2", "Perempuan natural • F3",
+                "Perempuan cerah • F4", "Perempuan kalem • F5"))
+            setSelection(prefs.getInt("voice_profile", 0).coerceIn(0, 4))
         }
         box.addView(voices)
         val advanced = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -480,7 +483,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     return@setPositiveButton
                 }
                 prefs.edit()
-                    .putInt("voice_profile", voices.selectedItemPosition)
+                    .putInt("voice_profile", voices.selectedItemPosition.coerceIn(0, 4))
                     .putBoolean("neural_tts_enabled", neuralEnabled.isChecked)
                     .putString("neural_tts_url", url)
                     .apply()
@@ -505,6 +508,86 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /** Uses the selected Supertonic female preset for normal replies, downloading the model once if needed. */
+    private fun speakJoko(text: String) {
+        if (!voiceOn || text.isBlank()) return
+        thread(name = "joko-supertonic-reply") {
+            try {
+                if (!SupertonicModelManager.isInstalled(this@MainActivity)) {
+                    runOnUiThread { addBubble("JOKO-CHAN: Menyiapkan suara perempuan offline untuk pertama kali...") }
+                    SupertonicModelManager.install(this@MainActivity) { }
+                }
+                val engine = supertonicEngine ?: SupertonicVoiceEngine(this@MainActivity).also { supertonicEngine = it }
+                check(engine.ensureLoaded()) { "Model Supertonic belum siap." }
+                val profile = prefs.getInt("voice_profile", 0).coerceIn(0, 4)
+                val speakerId = profile + 5
+                check(engine.numSpeakers >= 10) { "Model tidak menyediakan 10 profil suara." }
+                val audio = engine.synth(text, speakerId) ?: error("Sintesis suara kosong.")
+                check(audio.sampleRate > 0 && audio.samples.isNotEmpty()) { "Data audio tidak valid." }
+                val pcm = ShortArray(audio.samples.size) { i ->
+                    (audio.samples[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                }
+                val minBuffer = AudioTrack.getMinBufferSize(
+                    audio.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+                )
+                check(minBuffer > 0) { "Format audio tidak didukung ($minBuffer)." }
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioFormat(AudioFormat.Builder()
+                        .setSampleRate(audio.sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                    .setBufferSizeInBytes(maxOf(minBuffer * 2, 8192))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+                check(track.state == AudioTrack.STATE_INITIALIZED) {
+                    val state = track.state
+                    track.release()
+                    "AudioTrack gagal diinisialisasi (state=$state)."
+                }
+                stopSupertonicPlayback()
+                conversationAudioTrack = track
+                track.play()
+                var offset = 0
+                while (offset < pcm.size && voiceOn && conversationAudioTrack === track) {
+                    val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
+                    check(written > 0) { "AudioTrack berhenti (kode $written)." }
+                    offset += written
+                }
+                if (offset == pcm.size) {
+                    while (voiceOn && conversationAudioTrack === track &&
+                        track.playbackHeadPosition.toLong() < pcm.size.toLong()) Thread.sleep(25)
+                }
+                if (conversationAudioTrack === track) {
+                    conversationAudioTrack = null
+                    try { track.stop() } catch (_: Exception) { }
+                    track.release()
+                }
+                if (voiceOn) runOnUiThread { setCharacterState(CharacterState.IDLE) }
+            } catch (error: Exception) {
+                stopSupertonicPlayback()
+                if (voiceOn) runOnUiThread {
+                    addBubble("JOKO-CHAN: Suara offline belum siap (${error.localizedMessage ?: "kesalahan audio"}). Memakai suara HP sementara.")
+                    setCharacterState(CharacterState.SPEAKING)
+                    applyVoice()
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "joko-answer-fallback")
+                }
+            }
+        }
+    }
+
+    private fun stopSupertonicPlayback() {
+        val track = conversationAudioTrack
+        conversationAudioTrack = null
+        if (track != null) {
+            try { track.pause() } catch (_: Exception) { }
+            try { track.flush() } catch (_: Exception) { }
+            try { track.release() } catch (_: Exception) { }
+        }
+    }
+
     private fun askAI(prompt: String) {
         // Jawab pertanyaan waktu dari jam sistem perangkat, bukan dari model AI.
         val timeQuestion = prompt.lowercase(Locale("id", "ID"))
@@ -521,7 +604,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addBubble("JOKO-CHAN: $answer")
             if (voiceOn) {
                 setCharacterState(CharacterState.SPEAKING)
-                tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-device-time")
+                speakJoko(answer)
             }
             return
         }
@@ -612,12 +695,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     onUnavailable = { reason ->
                                         addBubble("JOKO-CHAN: Suara neural belum tersedia ($reason). Memakai suara HP.")
                                         setCharacterState(CharacterState.SPEAKING)
-                                        tts.speak(finalAnswer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                                        speakJoko(finalAnswer)
                                     }
                                 )
                             } else {
                                 setCharacterState(CharacterState.SPEAKING)
-                                tts.speak(finalAnswer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                                speakJoko(finalAnswer)
                             }
                         }
                     } else {
@@ -744,6 +827,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
         if (::neuralTts.isInitialized) neuralTts.stop()
         testAudioTrack?.release(); testAudioTrack = null
+        stopSupertonicPlayback()
         supertonicEngine?.release(); supertonicEngine = null
         super.onDestroy()
     }
