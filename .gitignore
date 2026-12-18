@@ -1,0 +1,11 @@
+# Private Hai JOKO voice recordings and derived local datasets
+data/hai-joko/audio/
+data/hai-joko/private/
+data/hai-joko/processed/
+data/hai-joko/splits/
+hai-joko-dataset/
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.onnx
