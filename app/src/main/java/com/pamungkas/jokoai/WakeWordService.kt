@@ -91,6 +91,11 @@ class WakeWordService : Service(), WakeWordDetector.Listener {
         stopForeground(true)
     }
 
+    override fun onListeningStarted() {
+        publishStatus(WakeWordStatus.LISTENING)
+        updateNotification("Hai JOKO aktif • mikrofon terverifikasi")
+    }
+
     override fun onWakeWordDetected() {
         // Release microphone before handing control to the user-facing app.
         detector?.stop()
