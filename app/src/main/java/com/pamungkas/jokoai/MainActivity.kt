@@ -216,7 +216,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val selectedSpeaker = presets.selectedItemPosition
+                val selectedPreset = presets.selectedItemPosition
+                // Supertonic 3: sid 0–4 = M1–M5, sid 5–9 = F1–F5.
+                val selectedSpeakerId = selectedPreset + 5
                 val textToSpeak = phrase.text.toString().trim()
                 if (!SupertonicModelManager.isInstalled(this@MainActivity)) {
                     status.text = "Unduh model terlebih dahulu."
@@ -234,11 +236,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         runOnUiThread { status.text = "Memuat model Supertonic..." }
                         check(engine.ensureLoaded()) { "Model suara belum siap." }
                         val speakerCount = engine.numSpeakers
-                        check(selectedSpeaker < speakerCount) {
-                            "Preset F${presets.selectedItemPosition + 1} tidak tersedia. Jumlah suara model: $speakerCount."
+                        check(speakerCount >= 10) {
+                            "Model harus menyediakan 10 speaker (M1–M5 dan F1–F5), tetapi terdeteksi $speakerCount."
                         }
-                        runOnUiThread { status.text = "Membuat suara F${presets.selectedItemPosition + 1}..." }
-                        val audio = engine.synth(textToSpeak, selectedSpeaker)
+                        check(selectedSpeakerId in 5 until speakerCount) {
+                            "Preset F${selectedPreset + 1} / speaker ID $selectedSpeakerId tidak tersedia. Jumlah suara model: $speakerCount."
+                        }
+                        runOnUiThread { status.text = "Membuat suara F${selectedPreset + 1} (speaker ID $selectedSpeakerId)..." }
+                        val audio = engine.synth(textToSpeak, selectedSpeakerId)
                             ?: error("Sintesis tidak menghasilkan audio.")
                         check(audio.sampleRate > 0 && audio.samples.isNotEmpty()) { "Hasil audio kosong atau formatnya tidak valid." }
 
@@ -283,7 +288,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             offset += written
                         }
                         runOnUiThread {
-                            status.text = "Suara F${presets.selectedItemPosition + 1} sedang diputar."
+                            status.text = "Suara F${selectedPreset + 1} (speaker ID $selectedSpeakerId) sedang diputar."
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                         }
                     } catch (e: Exception) {
