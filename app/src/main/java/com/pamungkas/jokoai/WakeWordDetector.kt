@@ -15,6 +15,8 @@ interface WakeWordDetector {
     interface Listener {
         /** Called only after the implementation confirms microphone capture is active. */
         fun onListeningStarted() {}
+        /** Called only after the implementation positively verifies microphone capture is active. */
+        fun onListeningStarted() { }
         fun onWakeWordDetected()
         fun onDetectorError(message: String)
     }
