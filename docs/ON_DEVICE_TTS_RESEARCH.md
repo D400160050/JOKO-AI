@@ -92,3 +92,17 @@ The catalog's currently documented reference-audio cloning examples are ZipVoice
 HayaiTTS is a standalone system TTS application, not a ready-made library/API for embedding into JOKO. Its README describes a sherpa-onnx AAR and GPL-3.0 project license, while individual voice and dataset licenses vary. Reusing its runtime would require a separate license review and a deliberate integration, not copying its app wholesale.
 
 Decision: do not add HayaiTTS or the News_tts voice to JOKO as the character engine. Keep it as a baseline only. Continue investigating an Indonesian-capable, mobile-compatible expressive model with a clear license and a supported Android runtime. No dependency or APK behavior changed in this research step.
+
+
+## Supertonic 3 verification (18 Dec 2026)
+
+The official Supertone/Supertonic-3 model card lists Indonesian (id) among 31 supported languages. It describes an ONNX, local-inference model with about 99 million parameters, fixed preset voice styles, and expression tags such as laugh, breath, and sigh. This makes it a materially stronger Indonesian/offline candidate than the earlier Supertonic 2-era community app evidence.
+
+Important qualifications:
+- The public model is fixed-voice; the official open-weight package does not include a local zero-shot voice-cloning pipeline. Voice Builder had provided custom style JSON, but the official service announcement says Voice Builder ended in August 2026, so it is not a dependable new path for creating JOKO's custom voice.
+- The model weights are licensed under OpenRAIL-M, while sample code is MIT. Review the actual model license terms before redistribution or commercial use; do not label the model simply MIT.
+- The upstream open-source repository was archived in September 2026. It remains available as reference but no longer receives official updates, bug fixes, or support.
+- A community Android wrapper's claims of 10 voices and Indonesian support are not proof of an official JOKO-ready runtime or of the intended anime-like voice quality.
+- No actual POCO F7 benchmark, Indonesian sample audition, or Android integration has been performed.
+
+Decision: promote Supertonic 3 to the first small-model candidate for a controlled voice-quality and runtime feasibility test, but do not integrate it into the production app yet. Next verify the exact ONNX asset inventory, Android Java/Kotlin inference path, and model license; then compare its Indonesian output against the fixed 14-phrase JOKO evaluation pack. Keep Android TTS as fallback. No app dependency, code, or APK behavior changed in this research step.
