@@ -15,6 +15,8 @@ import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.net.URL
 import java.util.Locale
 import kotlin.concurrent.thread
@@ -307,7 +309,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20000
-                    readTimeout = 45000
+                    readTimeout = 90000
                     setRequestProperty("x-goog-api-key", key)
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     doOutput = true
@@ -344,9 +346,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } else {
                     setCharacterState(CharacterState.IDLE)
                 }
+            } catch (e: SocketTimeoutException) {
+                setCharacterState(CharacterState.IDLE)
+                addBubble("JOKO-CHAN: Server Gemini terlalu lama merespons (timeout 90 detik). Pesan sebelumnya mungkin berhasil; coba kirim ulang saat koneksi stabil.")
+            } catch (e: UnknownHostException) {
+                setCharacterState(CharacterState.IDLE)
+                addBubble("JOKO-CHAN: Alamat server Gemini tidak dapat ditemukan. Periksa DNS atau koneksi internet HP.")
             } catch (e: Exception) {
                 setCharacterState(CharacterState.IDLE)
-                addBubble("JOKO-CHAN: Tidak dapat terhubung. Periksa internet dan konfigurasi API. (${e.localizedMessage ?: "kesalahan tidak diketahui"})")
+                val detail = e.localizedMessage ?: e.javaClass.simpleName
+                addBubble("JOKO-CHAN: Permintaan gagal: $detail")
             } finally {
                 connection?.disconnect()
                 requestInProgress = false
