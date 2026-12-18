@@ -54,12 +54,15 @@ class WakeWordService : Service(), WakeWordDetector.Listener {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        if (detector == null) {
-            detector = OpenWakeWordDetector(applicationContext).also { it.prepare(this) }
-        }
+        status = WakeWordStatus.STOPPED
+        detector?.release()
+        detector = OpenWakeWordDetector(applicationContext).also { it.prepare(this) }
         if (status == WakeWordStatus.MODEL_MISSING || status == WakeWordStatus.ERROR) {
-            // prepare() reports missing assets through onDetectorError().
-            if (detector == null) stopSelf()
+            // Never leave an empty foreground service running when the model is absent.
+            detector?.release()
+            detector = null
+            stopForeground(true)
+            stopSelf()
             return
         }
         updateNotification("Hai JOKO aktif • audio diproses di perangkat")
