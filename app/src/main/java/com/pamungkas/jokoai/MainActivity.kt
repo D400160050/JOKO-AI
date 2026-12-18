@@ -302,49 +302,80 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         requestInProgress = true
         runOnUiThread { sendButton.isEnabled = false; speechButton.isEnabled = false }
         setCharacterState(CharacterState.THINKING)
-        addBubble("JOKO-CHAN: Sebentar ya, aku sedang berpikir...")
+        addBubble("JOKO-CHAN: Menghubungkan ke Gemini...")
         thread(name = "joko-gemini-request") {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent").openConnection() as HttpURLConnection).apply {
+                connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 20000
-                    readTimeout = 90000
+                    connectTimeout = 15000
+                    readTimeout = 60000
                     setRequestProperty("x-goog-api-key", key)
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "text/event-stream")
                     doOutput = true
                 }
                 val contents = JSONArray().put(
                     JSONObject().put("role", "user").put(
                         "parts", JSONArray().put(
                             JSONObject().put("text",
-                                "Kamu adalah JOKO, asisten pribadi ramah yang berbicara bahasa Indonesia. Jawab ringkas, jelas, dan membantu.\n\nPesan pengguna: $prompt"
+                                "Kamu adalah JOKO, asisten pribadi ramah yang berbicara bahasa Indonesia. Jawab langsung, ringkas, jelas, dan membantu.\n\nPesan pengguna: $prompt"
                             )
                         )
                     )
                 )
                 val body = JSONObject().put("contents", contents)
-                    .put("generationConfig", JSONObject().put("temperature", 0.7)).toString()
+                    .put("generationConfig", JSONObject().put("temperature", 0.5).put("maxOutputTokens", 256)).toString()
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
-                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val json = JSONObject(response.ifBlank { "{}" })
-                val answer = if (code in 200..299) {
-                    json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
-                        ?.let { parts -> (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text") }.filter { it.isNotBlank() }.joinToString("\n") }
-                        ?.takeIf { it.isNotBlank() } ?: "Maaf, jawaban AI kosong. Coba lagi."
-                } else {
-                    val detail = json.optJSONObject("error")?.optString("message")
+                if (code !in 200..299) {
+                    val errorText = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val errorJson = JSONObject(errorText.ifBlank { "{}" })
+                    val detail = errorJson.optJSONObject("error")?.optString("message")
                         ?.takeIf { it.isNotBlank() } ?: "HTTP $code"
-                    "Permintaan Gemini gagal ($code): $detail"
-                }
-                addBubble("JOKO-CHAN: $answer")
-                if (voiceOn && answer.isNotBlank()) runOnUiThread {
-                    setCharacterState(CharacterState.SPEAKING)
-                    tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
-                } else {
+                    addBubble("JOKO-CHAN: Permintaan Gemini gagal ($code): $detail")
                     setCharacterState(CharacterState.IDLE)
+                } else {
+                    val answer = StringBuilder()
+                    connection.inputStream.bufferedReader().useLines { lines ->
+                        lines.forEach { line ->
+                            if (line.startsWith("data:")) {
+                                val payload = line.removePrefix("data:").trim()
+                                if (payload.isNotBlank() && payload != "[DONE]") {
+                                    val chunk = JSONObject(payload)
+                                    val parts = chunk.optJSONArray("candidates")?.optJSONObject(0)
+                                        ?.optJSONObject("content")?.optJSONArray("parts")
+                                    if (parts != null) {
+                                        for (i in 0 until parts.length()) {
+                                            val piece = parts.optJSONObject(i)?.optString("text").orEmpty()
+                                            if (piece.isNotBlank()) {
+                                                answer.append(piece)
+                                                val partial = answer.toString()
+                                                runOnUiThread {
+                                                    if (chat.childCount > 0) {
+                                                        (chat.getChildAt(chat.childCount - 1) as? TextView)?.text = "JOKO-CHAN: $partial"
+                                                        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val finalAnswer = answer.toString().trim()
+                    if (finalAnswer.isBlank()) {
+                        addBubble("JOKO-CHAN: Jawaban kosong. Coba kirim pesan sekali lagi.")
+                        setCharacterState(CharacterState.IDLE)
+                    } else if (voiceOn) {
+                        runOnUiThread {
+                            setCharacterState(CharacterState.SPEAKING)
+                            tts.speak(finalAnswer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                        }
+                    } else {
+                        setCharacterState(CharacterState.IDLE)
+                    }
                 }
             } catch (e: SocketTimeoutException) {
                 setCharacterState(CharacterState.IDLE)
