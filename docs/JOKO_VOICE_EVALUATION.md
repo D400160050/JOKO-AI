@@ -68,3 +68,11 @@ A candidate cannot become the default JOKO-CHAN voice unless:
 - Android TTS fallback still works when the model is missing or fails.
 
 A model that is small and fast but fails character identity is a research baseline only, not the selected JOKO-CHAN voice.
+
+## User-provided voice reference (18 Dec 2026)
+- A 20.6-second TikTok video was supplied in this conversation and its audio track was extracted locally to a mono 24 kHz WAV for future evaluation.
+- Treat that clip as a **style reference** for the intended energy, pitch movement, pacing, and expressive delivery. It is not yet an approved training/voice-cloning asset, and no claim is made that its speaker identity has been reproduced.
+- The clip has not yet been audibly scored against the listening scorecard on a POCO F7. Do not infer a voice model, speaker embedding, or quality score from file metadata or automatic pitch estimates.
+- Before using the recording as conditioning/training material, confirm that the recording is licensed or that the speaker has authorized that use. Otherwise, use it only to describe broad vocal qualities and create an original JOKO-CHAN voice.
+- Next evaluation: compare candidate-generated versions of all 14 fixed phrases against the reference's broad style, then perform the pass/fail gates above on the target device.
+
