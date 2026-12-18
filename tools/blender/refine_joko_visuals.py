@@ -43,8 +43,8 @@ def curve(name, points, mat, bevel=0.025, cyclic=False):
     if mat: o.data.materials.append(mat)
     return o
 
-hair=material("JOKO Hair Violet Highlight",(0.19,0.055,0.34),0.22)
-hair_light=material("JOKO Hair Lavender Shine",(0.36,0.16,0.56),0.18)
+hair=material("JOKO Hair Violet Highlight",(0.30,0.12,0.48),0.22)
+hair_light=material("JOKO Hair Lavender Shine",(0.52,0.30,0.72),0.18)
 cyan=material("JOKO Cyan Glow",(0.02,0.72,0.95),0.2,2.0)
 violet=material("JOKO Violet Glow",(0.38,0.08,0.95),0.2,1.2)
 black=material("JOKO Graphite Outfit",(0.018,0.022,0.04),0.55)
@@ -59,14 +59,15 @@ curve("Smile_Line",[(-0.065,-0.588,2.285),(0,-0.602,2.265),(0.065,-0.588,2.285)]
 for s in (-1,1):
     uv("Cheek_Glow",(s*0.48,-0.515,2.37),(0.095,0.018,0.035),violet,24,12)
     # Eye sparkle layers make the large violet eyes read clearly in the render.
-    uv("Eye_Sparkle",(s*0.255,-0.666,2.655),(0.027,0.014,0.04),cyan,16,10)
+    uv("Eye_Sparkle",(s*0.255,-0.666,2.655),(0.035,0.014,0.05),cyan,16,10)
+    uv("Eye_Secondary_Glint",(s*0.325,-0.660,2.585),(0.018,0.012,0.022),silver,12,8)
 
 # Layered long side locks, flowing behind the shoulders.
 for s in (-1,1):
     for j in range(3):
         x=s*(0.60+j*0.045)
         z=2.45-j*0.10
-        strand=uv("Layered_Hair_Lock",(x,0.16+j*0.025,z),(0.105,0.16,0.48-j*0.035),hair if j%2==0 else hair_light)
+        strand=uv("Layered_Hair_Lock",(x,0.16+j*0.025,z),(0.105,0.16,0.38-j*0.025),hair if j%2==0 else hair_light)
         strand.rotation_euler[1]=s*math.radians(8+j*5)
     curve("Hair_Streak",[(s*0.70,-0.06,2.96),(s*0.76,-0.01,2.63),(s*0.70,0.00,2.28)],hair_light,0.018)
 
