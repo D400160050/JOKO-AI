@@ -249,7 +249,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val minBuffer = AudioTrack.getMinBufferSize(
                             audio.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
                         )
-                        check(minBuffer > 0) { "Perangkat menolak format audio PCM 16-bit." }
+                        check(minBuffer > 0) {
+                            "Format audio tidak didukung oleh perangkat (kode $minBuffer, undefined Hz)."
+                        }
                         val track = AudioTrack.Builder()
                             .setAudioAttributes(AudioAttributes.Builder()
                                 .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -258,20 +260,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 .setSampleRate(audio.sampleRate)
                                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                            .setBufferSizeInBytes(maxOf(minBuffer, pcm16.size * 2))
-                            .setTransferMode(AudioTrack.MODE_STATIC)
+                            // MODE_STREAM lebih cocok untuk buffer hasil TTS yang besar daripada MODE_STATIC.
+                            .setBufferSizeInBytes(maxOf(minBuffer * 2, 8192))
+                            .setTransferMode(AudioTrack.MODE_STREAM)
                             .build()
                         check(track.state == AudioTrack.STATE_INITIALIZED) {
+                            val state = track.state
                             track.release()
-                            "AudioTrack gagal diinisialisasi."
+                            "AudioTrack gagal diinisialisasi (state=$state, undefined Hz)."
                         }
                         testAudioTrack?.let { oldTrack ->
                             try { oldTrack.pause(); oldTrack.flush(); oldTrack.release() } catch (_: Exception) { }
                         }
                         testAudioTrack = track
-                        val written = track.write(pcm16, 0, pcm16.size, AudioTrack.WRITE_BLOCKING)
-                        check(written == pcm16.size) { "Data audio tidak tertulis lengkap ($written/${pcm16.size})." }
                         track.play()
+                        var offset = 0
+                        while (offset < pcm16.size) {
+                            val written = track.write(
+                                pcm16, offset, pcm16.size - offset, AudioTrack.WRITE_BLOCKING
+                            )
+                            check(written > 0) { "Pemutaran audio terhenti saat mengirim data (kode $written)." }
+                            offset += written
+                        }
                         runOnUiThread {
                             status.text = "Suara F${presets.selectedItemPosition + 1} sedang diputar."
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
