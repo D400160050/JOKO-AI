@@ -106,3 +106,14 @@ Important qualifications:
 - No actual POCO F7 benchmark, Indonesian sample audition, or Android integration has been performed.
 
 Decision: promote Supertonic 3 to the first small-model candidate for a controlled voice-quality and runtime feasibility test, but do not integrate it into the production app yet. Next verify the exact ONNX asset inventory, Android Java/Kotlin inference path, and model license; then compare its Indonesian output against the fixed 14-phrase JOKO evaluation pack. Keep Android TTS as fallback. No app dependency, code, or APK behavior changed in this research step.
+
+
+## Android Supertonic 3 implementation path (18 Dec 2026)
+
+A concrete Kotlin Android implementation was inspected in the public `chukfinley/supertonic-tts` repository. It uses `com.github.k2-fsa:sherpa-onnx:v1.13.3`, `OfflineTts` with `OfflineTtsSupertonicModelConfig`, CPU provider, Indonesian language code `id`, and selectable speaker IDs. Its README claims 10 presets (M1–M5 and F1–F5) and an approximately 120 MB downloadable model package. The engine source shows `sid`, `lang`, `numSteps` (minimum 4), and playback samples returned at the model sample rate.
+
+A separate Android integration reference in `timmyy123/LLM-Hub` documents the official Supertonic 3 ONNX bundle at approximately 398 MB and the same five female preset styles. It includes a validation record for non-silent output on a desktop JVM and FP16 graph loading on an ARM64 Android device, but explicitly says speaker playback and visual UI testing were not performed. This is useful implementation evidence, not proof of audible quality on the POCO F7.
+
+Integration decision for JOKO: use the sherpa-onnx Supertonic 3 Kotlin API as the leading route to an offline Indonesian female preset test, initially F1–F5, and keep the existing Android TTS fallback. Do not call the presets anime voices: they are female presets, and anime-like expressiveness still needs a listening test. The model's OpenRAIL-M terms and sherpa-onnx dependency/license must be reviewed before shipping. Any reference recording must be user-owned or explicitly authorized; preset voice testing does not require cloning the TikTok speaker.
+
+Next implementation gate: pin a model bundle and checksum, add the runtime and a cancellable model downloader on the feature branch, expose a test-voice screen that plays fixed Indonesian evaluation phrases through each F preset, then build CI APK. Actual POCO F7 playback and user selection of the best sample are required before naming a final JOKO-CHAN voice. No production voice switch is made by this research note.
