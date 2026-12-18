@@ -118,7 +118,7 @@ for i, spec in enumerate([
     ([(0.02,-0.615,3.06),(0.10,-0.635,2.88),(0.18,-0.615,2.73)], 0.022),
     ([(0.29,-0.585,3.00),(0.36,-0.600,2.83),(0.43,-0.570,2.70)], 0.023),
 ]):
-    curve("Fringe_Fine_Str and_%02d" % i, spec[0], hair_light, spec[1])
+    curve("Fringe_Fine_Strand_%02d" % i, spec[0], hair_light, spec[1])
 
 # Small illuminated hair clips make the silhouette read as a designed accessory.
 for side in (-1, 1):
