@@ -1,0 +1,45 @@
+# JOKO AI — On-device Chatterbox feasibility
+
+Status: research / integration gate. No Android runtime claim is made yet.
+
+## Goal
+Run neural Indonesian text-to-speech locally on the POCO F7, without a PC, network connection, or per-request API fee. Keep Android TTS as a reliable fallback. Do not remove the existing optional PC TTS path until the on-device path passes device tests.
+
+## Candidate
+Community projects:
+- acul3/chatterbox-tts-android: Android app using ExecuTorch; README claims 23 languages, including Indonesian, and a first-run model download of about 2.6 GB.
+- acul3/chatterbox-executorch: exports the multilingual Chatterbox pipeline to nine ExecuTorch .pte modules.
+
+These are community integrations, not an official POCO F7 compatibility guarantee. The Android app README's module list and the export repository's module list are not identical; do not mix assets or Kotlin wrappers between revisions without matching every model input/output contract.
+
+## Important compatibility gates
+1. Runtime version: JOKO currently declares org.pytorch:executorch-android:0.6.0; the candidate integration docs show 1.1.0. A model exported for a different ExecuTorch version may fail to load. Align model export/runtime versions before bundling.
+2. Model assets: The candidate requires roughly 2.6 GB of model data plus tokenizer and conditioning assets. Keep models as separately downloaded files, not inside the APK. Verify checksums, available storage, interrupted-download recovery, and model-version metadata.
+3. Hardware/performance: ExecuTorch can run on CPU and supports hardware delegates, but this does not prove the candidate model uses the POCO F7's NPU. Begin with CPU/XNNPACK compatibility and benchmark cold start, warm synthesis latency, peak memory, heat, and battery. Investigate Qualcomm QNN only after a working CPU baseline and device-specific delegate support are confirmed.
+4. Language/voice quality: The community README lists Indonesian; quality and pronunciation must be listened to on the target device. The desired cute, cheerful anime-inspired character voice is a target, not a verified result.
+5. Offline behavior: Model download requires internet once. After all assets are downloaded and verified, inference should be tested in airplane mode. Gemini conversation still requires internet; offline TTS only reads text already available locally.
+6. Licensing: The upstream Chatterbox model card identifies MIT licensing. Preserve the upstream notices for redistributed code/weights and review the exact license of any community conversion and voice-conditioning samples separately. Do not bundle demo/reference recordings without confirmed rights.
+
+## Safe integration sequence
+- Keep the existing Android TTS and PC neural TTS paths intact.
+- Add an isolated OnDeviceTtsEngine interface and model manager only after selecting a pinned, internally consistent model/runtime release.
+- Download models over HTTPS to app-private storage with progress, pause/retry, disk-space checks, checksum verification, and a clear delete-model action.
+- Load modules off the main thread; serialize inference to avoid memory spikes; stop playback and release native modules on lifecycle shutdown.
+- Add a user-visible 'Offline voice model ready' status only after all required assets load successfully.
+- Fall back to Android TTS on missing assets, unsupported runtime, out-of-memory, or inference errors.
+- Run CI build tests first, then install and benchmark on the actual POCO F7. Never claim offline capability before airplane-mode playback succeeds.
+
+## Current JOKO project facts
+- Existing Android dependency: ExecuTorch 0.6.0.
+- Existing PC-hosted neural TTS client is optional and HTTPS-only.
+- Existing Android TTS is the current dependable fallback.
+- No Chatterbox .pte model is currently integrated into JOKO.
+- No on-device Chatterbox inference has been run on the POCO F7 yet.
+
+## Acceptance criteria
+- Model download and integrity check complete.
+- All modules load on the POCO F7 without crash.
+- Indonesian sample phrases synthesize and play in airplane mode.
+- No API/network call is made during synthesis.
+- Measured latency, memory use, and thermal behavior are acceptable.
+- Android TTS fallback still works when the model is unavailable.
