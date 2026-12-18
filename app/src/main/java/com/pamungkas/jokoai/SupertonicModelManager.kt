@@ -1,8 +1,6 @@
 package com.pamungkas.jokoai
 
 import android.content.Context
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -24,8 +22,8 @@ internal object SupertonicModelManager {
     fun modelDirectory(c: Context): File? = root(c).takeIf { d -> files.all { File(d, it).isFile } }
     fun isInstalled(c: Context) = modelDirectory(c) != null
 
-    suspend fun install(c: Context, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
-        modelDirectory(c)?.let { return@withContext it }
+    fun install(c: Context, progress: (Int) -> Unit): File {
+        modelDirectory(c)?.let { return it }
         val dir = root(c).apply { mkdirs() }
         val part = File(dir, "model.zip.part")
         val conn = (URL(URL_MODEL).openConnection() as HttpURLConnection).apply {
