@@ -8,6 +8,7 @@ enum class WakeWordStatus {
     STOPPED,
     PERMISSION_REQUIRED,
     READY,
+    STARTING,
     LISTENING,
     PAUSED,
     DETECTED,
@@ -31,10 +32,11 @@ class WakeWordStateController(
 
     fun onPermissionGranted() = setStatus(WakeWordStatus.READY)
     fun onPermissionDenied() = setStatus(WakeWordStatus.PERMISSION_REQUIRED)
+    fun onStartRequested() = setStatus(WakeWordStatus.STARTING)
 
     fun onListeningStarted() {
-        if (status == WakeWordStatus.READY || status == WakeWordStatus.DETECTED ||
-            status == WakeWordStatus.PAUSED) {
+        if (status == WakeWordStatus.READY || status == WakeWordStatus.STARTING ||
+            status == WakeWordStatus.DETECTED || status == WakeWordStatus.PAUSED) {
             setStatus(WakeWordStatus.LISTENING)
         }
     }
