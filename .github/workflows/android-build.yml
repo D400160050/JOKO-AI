@@ -1,13 +1,8 @@
 name: Android build
 
+# APK builds are intentionally manual while JOKO-CHAN's 3D character is in production.
 on:
-  push:
-    branches:
-      - main
-      - feature/joko-3d-wake-word-foundation
-  pull_request:
-    branches:
-      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
