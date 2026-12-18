@@ -57,12 +57,15 @@ silver=material("JOKO Tech Silver",(0.22,0.28,0.38),0.8)
 uv("Nose_Soft",(0,-0.574,2.405),(0.035,0.022,0.026),skin,20,12)
 curve("Smile_Line",[(-0.065,-0.588,2.285),(0,-0.602,2.265),(0.065,-0.588,2.285)],mouthmat,0.012)
 for s in (-1,1):
+    # Soft upper lashes and subtle brows frame the oversized chibi eyes.
+    curve("Upper_Lash",[(s*0.12,-0.622,2.79),(s*0.29,-0.650,2.84),(s*0.46,-0.615,2.77)],mouthmat,0.018)
+    curve("Brow_Soft",[(s*0.15,-0.565,2.91),(s*0.29,-0.585,2.94),(s*0.42,-0.56,2.90)],hair,0.018)
     uv("Cheek_Glow",(s*0.48,-0.515,2.37),(0.095,0.018,0.035),violet,24,12)
     # Eye sparkle layers make the large violet eyes read clearly in the render.
     uv("Eye_Sparkle",(s*0.255,-0.666,2.655),(0.035,0.014,0.05),cyan,16,10)
     uv("Eye_Secondary_Glint",(s*0.325,-0.660,2.585),(0.018,0.012,0.022),silver,12,8)
 
-# Layered long side locks, flowing behind the shoulders.
+# Layered shoulder-length side locks, matching the approved bob silhouette.
 for s in (-1,1):
     for j in range(3):
         x=s*(0.60+j*0.045)
