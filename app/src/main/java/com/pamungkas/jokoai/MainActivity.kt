@@ -260,10 +260,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         box.addView(key)
         box.addView(TextView(this).apply { text = "Gunakan Gemini API key dari Google AI Studio. Pastikan penggunaan tetap pada Free Tier." })
         box.addView(TextView(this).apply { text = "Gunakan API key Gemini dari Google AI Studio. Pilih proyek Free Tier dan jangan aktifkan billing jika ingin tetap gratis." })
-        box.addView(TextView(this).apply { text = "Profil suara (mengikuti suara bahasa Indonesia yang tersedia di HP)" })
+        box.addView(TextView(this).apply { text = "Profil suara JOKO-CHAN (menggunakan mesin TTS di HP)" })
         val voices = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Suara perempuan", "Suara laki-laki", "Suara sistem"))
+                listOf("Ceria anime • perempuan", "Perempuan natural", "Suara sistem"))
             setSelection(prefs.getInt("voice_profile", 0).coerceIn(0, 2))
         }
         box.addView(voices)
@@ -285,12 +285,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!::tts.isInitialized) return
         val profile = prefs.getInt("voice_profile", 0)
         val available = tts.voices?.filter { it.locale.language == "id" } ?: emptyList()
-        val chosen = when (profile) {
-            0 -> available.firstOrNull { it.name.contains("female", true) || it.name.contains("woman", true) }
-            1 -> available.firstOrNull { it.name.contains("male", true) || it.name.contains("man", true) }
-            else -> null
-        } ?: available.firstOrNull()
+        val chosen = if (profile == 2) null else {
+            available.firstOrNull { it.name.contains("female", true) || it.name.contains("woman", true) }
+                ?: available.firstOrNull()
+        }
         if (chosen != null) tts.voice = chosen else tts.language = Locale("id", "ID")
+        when (profile) {
+            0 -> { tts.setPitch(1.18f); tts.setSpeechRate(1.04f) }
+            1 -> { tts.setPitch(1.04f); tts.setSpeechRate(0.98f) }
+            else -> { tts.setPitch(1.0f); tts.setSpeechRate(1.0f) }
+        }
     }
 
     private fun askAI(prompt: String) {
