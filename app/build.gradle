@@ -26,5 +26,5 @@ android {
 dependencies {
     implementation 'com.github.msnilsen:openwakeword-android:0.1.0'
     // Offline Supertonic 3 inference; model weights are downloaded separately after user action.
-    implementation 'com.github.k2-fsa:sherpa-onnx:v1.13.3'
+    implementation 'com.github.k2-fsa:sherpa-onnx:v1.13.8'
 }
