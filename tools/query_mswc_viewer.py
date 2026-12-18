@@ -38,7 +38,7 @@ def main() -> int:
 
     for split in available_splits:
         for word in TARGETS:
-            predicate = f'"keyword"='{word}''
+            predicate = f'"keyword" = \'{word}\''
             result = get_json("filter", {
                 "dataset": DATASET,
                 "config": config,
