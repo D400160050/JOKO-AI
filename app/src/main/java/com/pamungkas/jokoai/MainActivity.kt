@@ -325,7 +325,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                 )
                 val body = JSONObject().put("contents", contents)
-                    .put("generationConfig", JSONObject().put("temperature", 0.5).put("maxOutputTokens", 256)).toString()
+                    .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingLevel", "MINIMAL")).put("maxOutputTokens", 256)).toString()
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 if (code !in 200..299) {
