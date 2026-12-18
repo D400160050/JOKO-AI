@@ -1,28 +1,21 @@
 package com.pamungkas.jokoai
 
 /**
- * Lifecycle states for the future on-device "Hai JOKO" detector.
- *
- * This class deliberately does not access the microphone. Audio capture and
- * phrase detection must be implemented by a dedicated foreground service,
- * after runtime permission has been granted and the user has explicitly
- * enabled wake-word mode.
+ * Lifecycle states for the opt-in, on-device "Hai JOKO" wake-word feature.
+ * Microphone ownership belongs exclusively to WakeWordService.
  */
 enum class WakeWordStatus {
     STOPPED,
     PERMISSION_REQUIRED,
     READY,
     LISTENING,
+    PAUSED,
     DETECTED,
+    MODEL_MISSING,
     ERROR
 }
 
-/**
- * UI-independent state holder for the wake-word feature.
- *
- * The Activity/service can observe changes and render status text or update
- * the character animation. Keep microphone ownership in one service only.
- */
+/** UI-independent state holder; it never accesses the microphone. */
 class WakeWordStateController(
     initialStatus: WakeWordStatus = WakeWordStatus.STOPPED,
     private val onStatusChanged: ((WakeWordStatus) -> Unit)? = null
@@ -37,22 +30,20 @@ class WakeWordStateController(
     }
 
     fun onPermissionGranted() = setStatus(WakeWordStatus.READY)
-
     fun onPermissionDenied() = setStatus(WakeWordStatus.PERMISSION_REQUIRED)
 
     fun onListeningStarted() {
-        if (status == WakeWordStatus.READY || status == WakeWordStatus.DETECTED) {
+        if (status == WakeWordStatus.READY || status == WakeWordStatus.DETECTED ||
+            status == WakeWordStatus.PAUSED) {
             setStatus(WakeWordStatus.LISTENING)
         }
     }
 
     fun onPhraseDetected() {
-        if (status == WakeWordStatus.LISTENING) {
-            setStatus(WakeWordStatus.DETECTED)
-        }
+        if (status == WakeWordStatus.LISTENING) setStatus(WakeWordStatus.DETECTED)
     }
 
+    fun pause() = setStatus(WakeWordStatus.PAUSED)
     fun stop() = setStatus(WakeWordStatus.STOPPED)
-
     fun fail() = setStatus(WakeWordStatus.ERROR)
 }
