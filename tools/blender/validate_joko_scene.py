@@ -76,6 +76,11 @@ for prefix in ("Upper_Lash", "Brow_Soft", "Eye_Secondary_Glint", "Headphone_Cent
     check(any(o.name.startswith(prefix) for o in bpy.context.scene.objects),
           "approved visual detail exists: " + prefix)
 
+# Approved bob haircut silhouette checks.
+for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand", "Fringe_Fine_Strand"):
+    check(sum(1 for o in bpy.context.scene.objects if o.name.startswith(prefix)) >= 2,
+          "bob hairstyle detail exists: " + prefix)
+
 detail_names = ("Layered_Hair_Lock", "Jacket_Core", "Smile_Line", "RobotCat_Tail")
 for prefix in detail_names:
     check(any(o.name.startswith(prefix) for o in bpy.context.scene.objects),
