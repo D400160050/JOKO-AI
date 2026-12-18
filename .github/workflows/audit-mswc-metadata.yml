@@ -6,7 +6,7 @@ on:
     branches:
       - feature/wakeword-foreground-service
     paths:
-      - "tools/query_mswc_viewer.py"
+      - "tools/audit_mswc_parquet_metadata.py"
       - ".github/workflows/audit-mswc-metadata.yml"
 
 permissions:
@@ -15,9 +15,15 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-      - name: Query public metadata only
-        run: python tools/query_mswc_viewer.py
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install metadata reader
+        run: python -m pip install --disable-pip-version-check pyarrow fsspec
+      - name: Count canonical Indonesian keyword metadata only
+        run: python tools/audit_mswc_parquet_metadata.py
