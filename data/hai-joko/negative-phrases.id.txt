@@ -1,0 +1,31 @@
+# Indonesian negative-phrase prompts for Hai JOKO evaluation
+# Text prompts only. These are not labeled audio recordings.
+# Generate/record only with properly licensed or consenting voices.
+# The target phrase "Hai JOKO" must never appear in this negative list.
+
+Hai Jojo.
+Hai juga.
+Hai Jodi.
+Hai Joko? (questioning intonation is still a target; do not use as negative)
+Halo, Jo.
+Halo, Joni.
+Hei, Jono.
+Ayo, Joko.
+Ayo, Jo.
+Hai, Jojo.
+Hai, Joni.
+Hai, Jodi.
+Hai, Jono.
+Hai, Jo.
+Hai, siapa?
+Hai, oke.
+Hai, jangan.
+Hai, jangan dulu.
+Hai, coba dengar.
+Halo, semuanya.
+Selamat pagi.
+Selamat siang.
+Selamat sore.
+Selamat malam.
+Tolong dengarkan.
+Coba ulangi.
