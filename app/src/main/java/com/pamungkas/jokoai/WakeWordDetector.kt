@@ -3,20 +3,18 @@ package com.pamungkas.jokoai
 /**
  * Lifecycle contract for an on-device wake-word detector.
  *
- * The concrete openWakeWord Android implementation captures microphone audio
- * internally. The owning foreground service controls this detector's lifecycle
- * and must ensure no speech-recognition component is using the microphone at
- * the same time.
- *
- * Implementations must process audio locally and must not upload or persist
- * microphone audio.
+ * The foreground service owns microphone lifecycle. Implementations must
+ * process audio locally and must not upload or persist microphone audio.
  */
 interface WakeWordDetector {
     interface Listener {
-        /** Called only after the implementation confirms microphone capture is active. */
-        fun onListeningStarted() {}
-        /** Called only after the implementation positively verifies microphone capture is active. */
+        /**
+         * Called only after the implementation positively verifies that
+         * microphone capture is active. Implementations that cannot verify
+         * capture must leave the service in STARTING.
+         */
         fun onListeningStarted() { }
+
         fun onWakeWordDetected()
         fun onDetectorError(message: String)
     }
