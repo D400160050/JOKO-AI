@@ -11,6 +11,9 @@ import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.View
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +32,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var speechButton: Button
     private lateinit var tts: TextToSpeech
     private lateinit var neuralTts: LocalNeuralTts
+    @Volatile private var supertonicEngine: SupertonicVoiceEngine? = null
+    @Volatile private var testAudioTrack: AudioTrack? = null
     private val prefs by lazy { getSharedPreferences("joko", MODE_PRIVATE) }
     private var voiceOn = true
     private var chatOn = true
@@ -97,6 +102,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(chatButton, LinearLayout.LayoutParams(0, -2, 1f))
         controls.addView(Button(this).apply { text = "Pengaturan"; setOnClickListener { settingsDialog() } }, LinearLayout.LayoutParams(0, -2, 1f))
         base.addView(controls)
+        base.addView(Button(this).apply {
+            text = "🎧 Tes Suara Anime JOKO (F1–F5)"
+            setOnClickListener { showSupertonicVoiceTest() }
+        })
 
         wakeStatusView = TextView(this).apply {
             text = "Hai JOKO: nonaktif"
@@ -143,6 +152,124 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setContentView(base)
         updateChatVisibility()
         refreshWakeWordStatus()
+    }
+
+
+    private fun showSupertonicVoiceTest() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 12, 28, 8)
+        }
+        val status = TextView(this).apply {
+            text = if (SupertonicModelManager.isInstalled(this@MainActivity))
+                "Model Supertonic 3 sudah terpasang." else
+                "Model suara perlu diunduh sekali (sekitar 120 MB). Setelah itu sintesis dapat berjalan offline."
+            setTextColor(0xFF33264F.toInt())
+            textSize = 14f
+        }
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = if (SupertonicModelManager.isInstalled(this@MainActivity)) 100 else 0
+        }
+        val presets = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("F1 • Perempuan 1", "F2 • Perempuan 2", "F3 • Perempuan 3", "F4 • Perempuan 4", "F5 • Perempuan 5"))
+        }
+        val phrase = EditText(this).apply {
+            setText("Halo! Aku JOKO-CHAN. Senang sekali bisa ngobrol denganmu!")
+            setTextColor(0xFF241A35.toInt())
+            minLines = 2
+        }
+        layout.addView(status)
+        layout.addView(progress)
+        layout.addView(TextView(this).apply { text = "Pilih preset suara:"; setTextColor(0xFF241A35.toInt()) })
+        layout.addView(presets)
+        layout.addView(TextView(this).apply { text = "Kalimat uji Bahasa Indonesia:"; setTextColor(0xFF241A35.toInt()) })
+        layout.addView(phrase)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Tes Suara JOKO-CHAN")
+            .setView(layout)
+            .setNegativeButton("Tutup", null)
+            .setNeutralButton("Unduh model", null)
+            .setPositiveButton("Putar suara", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                status.text = "Mengunduh model suara..."
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = false
+                thread(name = "joko-model-download") {
+                    try {
+                        SupertonicModelManager.install(this@MainActivity) { value ->
+                            runOnUiThread { progress.progress = value; status.text = "Mengunduh model suara: $value%" }
+                        }
+                        runOnUiThread {
+                            status.text = "Model berhasil dipasang. Sekarang pilih F1–F5 dan tekan Putar suara."
+                            progress.progress = 100
+                            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = true
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            status.text = "Unduhan gagal: ${e.localizedMessage ?: "coba lagi"}"
+                            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = true
+                        }
+                    }
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val selectedSpeaker = 5 + presets.selectedItemPosition
+                val textToSpeak = phrase.text.toString().trim()
+                if (!SupertonicModelManager.isInstalled(this@MainActivity)) {
+                    status.text = "Unduh model terlebih dahulu."
+                    return@setOnClickListener
+                }
+                if (textToSpeak.isBlank()) {
+                    status.text = "Masukkan kalimat uji terlebih dahulu."
+                    return@setOnClickListener
+                }
+                status.text = "Memuat mesin dan membuat suara F${presets.selectedItemPosition + 1}..."
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                thread(name = "joko-supertonic-synthesis") {
+                    try {
+                        val engine = supertonicEngine ?: SupertonicVoiceEngine(this@MainActivity).also { supertonicEngine = it }
+                        val audio = engine.synth(textToSpeak, selectedSpeaker)
+                            ?: error("Model belum siap.")
+                        val minBuffer = AudioTrack.getMinBufferSize(
+                            audio.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT
+                        )
+                        check(minBuffer > 0) { "Format audio tidak didukung perangkat." }
+                        val track = AudioTrack.Builder()
+                            .setAudioAttributes(AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                            .setAudioFormat(AudioFormat.Builder()
+                                .setSampleRate(audio.sampleRate)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .setEncoding(AudioFormat.ENCODING_PCM_FLOAT).build())
+                            .setBufferSizeInBytes(maxOf(minBuffer, audio.samples.size * 4))
+                            .setTransferMode(AudioTrack.MODE_STATIC)
+                            .build()
+                        testAudioTrack?.release()
+                        testAudioTrack = track
+                        track.write(audio.samples, 0, audio.samples.size, AudioTrack.WRITE_BLOCKING)
+                        track.play()
+                        runOnUiThread {
+                            status.text = "Memutar preset F${presets.selectedItemPosition + 1}. Dengarkan karakter suaranya."
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            status.text = "Tes suara gagal: ${e.localizedMessage ?: e.javaClass.simpleName}"
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                        }
+                    }
+                }
+            }
+        }
+        dialog.setOnDismissListener {
+            testAudioTrack?.let { it.pause(); it.flush(); it.release() }
+            testAudioTrack = null
+        }
+        dialog.show()
     }
 
     private fun requestWakeWordPermissionAndStart() {
@@ -562,6 +689,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         mainCharacterRenderer = null
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
         if (::neuralTts.isInitialized) neuralTts.stop()
+        testAudioTrack?.release(); testAudioTrack = null
+        supertonicEngine?.release(); supertonicEngine = null
         super.onDestroy()
     }
 }
