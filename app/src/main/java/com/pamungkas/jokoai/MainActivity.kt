@@ -175,7 +175,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val presets = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("F1 • Perempuan 1", "F2 • Perempuan 2", "F3 • Perempuan 3", "F4 • Perempuan 4", "F5 • Perempuan 5", "M1 • Laki-laki 1", "M2 • Laki-laki 2", "M3 • Laki-laki 3", "M4 • Laki-laki 4", "M5 • Laki-laki 5"))
+                listOf("F1 • Anime ceria (rekomendasi)", "F2 • Perempuan lembut", "F3 • Perempuan 3", "F4 • Perempuan 4", "F5 • Perempuan 5", "M1 • Laki-laki 1", "M2 • Laki-laki 2", "M3 • Laki-laki 3", "M4 • Laki-laki 4", "M5 • Laki-laki 5"))
         }
         val style = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -447,7 +447,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         box.addView(TextView(this).apply {
             text = "Masukkan Gemini API key untuk mengaktifkan percakapan. Profil suara dapat diubah kapan saja."
         })
-        box.addView(TextView(this).apply { text = "Profil suara JOKO-CHAN (Supertonic 3 offline: F1–F5 dan M1–M5)" })
+        box.addView(TextView(this).apply { text = "Profil suara JOKO-CHAN (F1–F5 perempuan, M1–M5 laki-laki). Rekomendasi: F1 untuk gaya anime ceria dan ekspresif." })
         val voices = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("F1 • Perempuan 1", "F2 • Perempuan 2", "F3 • Perempuan 3", "F4 • Perempuan 4", "F5 • Perempuan 5",
@@ -539,7 +539,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 // Pemetaan terverifikasi dari hasil uji POCO F7: F1–F5 = sid 0–4, M1–M5 = sid 5–9.
                 val speakerId = profile
                 check(engine.numSpeakers >= 10) { "Model tidak menyediakan 10 profil suara." }
-                val audio = engine.synth(text, speakerId) ?: error("Sintesis suara kosong.")
+                // F1 menjadi profil utama JOKO-CHAN: tempo sedikit lebih hidup, tanpa mengubah identitas speaker/model.\n                val voiceSpeed = when (profile) { 0 -> 1.06f; 1 -> 0.96f; else -> 1.0f }\n                val audio = engine.synth(text, speakerId, speed = voiceSpeed) ?: error("Sintesis suara kosong.")
                 check(audio.sampleRate > 0 && audio.samples.isNotEmpty()) { "Data audio tidak valid." }
                 val pcm = ShortArray(audio.samples.size) { i ->
                     (audio.samples[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
