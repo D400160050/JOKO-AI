@@ -29,6 +29,17 @@ def get_action_names(rig):
         if strip.action
     }
 
+# Open-front crown shell regression checks.
+crown = bpy.data.objects.get("Hair_Crown_Unifying_Shell")
+check(crown is not None and crown.type == "MESH", "open-front hair crown mesh exists")
+if crown and crown.type == "MESH":
+    check(len(crown.data.vertices) >= 1000, "hair crown has a dense curved shell")
+    check(crown.get("hair_shell_design") == "OPEN FOREHEAD / LONGER REAR BOB BLOCKOUT",
+          "hair crown carries open-forehead design marker")
+    check(any(m.type == "ARMATURE" for m in crown.modifiers),
+          "hair crown remains attached to the character rig")
+    check(len(crown.vertex_groups) > 0, "hair crown retains vertex groups")
+
 main = bpy.data.objects.get("JOKO_Rig")
 robot = bpy.data.objects.get("RobotCat_Rig")
 check(main is not None and main.type == "ARMATURE", "main JOKO_Rig exists")
