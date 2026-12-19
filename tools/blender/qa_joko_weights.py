@@ -60,3 +60,70 @@ for item in errors:
     print("ERROR:", item)
 if errors:
     raise SystemExit(1)
+
+
+# Deformation smoke test: confirm weighted vertices respond to a temporary pose.
+# This is technical validation only, not approval of smooth production skinning.
+from math import radians
+
+def evaluated_coords(obj):
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = obj.evaluated_get(depsgraph)
+    mesh = evaluated.to_mesh()
+    result = [v.co.copy() for v in mesh.vertices]
+    evaluated.to_mesh_clear()
+    return result
+
+deformation_targets = ("head", "spine", "upper_arm.L", "upper_arm.R", "hair.L", "hair.R")
+deformation_failures = []
+print("JOKO DEFORMATION SMOKE TEST")
+for bone_name in deformation_targets:
+    bone = rig.pose.bones.get(bone_name)
+    if bone is None:
+        deformation_failures.append(bone_name + ": missing bone")
+        print(bone_name, "FAIL: missing bone")
+        continue
+    affected = []
+    for obj in bpy.context.scene.objects:
+        if obj.type != "MESH" or not any(
+            m.type == "ARMATURE" and m.object == rig for m in obj.modifiers
+        ):
+            continue
+        group = obj.vertex_groups.get(bone_name)
+        if group is None:
+            continue
+        indices = [v.index for v in obj.data.vertices if any(
+            a.group == group.index and a.weight > 1e-5 for a in v.groups
+        )]
+        if indices:
+            affected.append((obj, indices))
+    if not affected:
+        deformation_failures.append(bone_name + ": no weighted mesh")
+        print(bone_name, "FAIL: no weighted mesh")
+        continue
+    baseline = {obj.name: evaluated_coords(obj) for obj, _ in affected}
+    old_mode = bone.rotation_mode
+    old_rotation = bone.rotation_euler.copy()
+    bone.rotation_mode = "XYZ"
+    bone.rotation_euler[1] = old_rotation[1] + radians(12)
+    bpy.context.view_layer.update()
+    moved = 0
+    for obj, indices in affected:
+        posed = evaluated_coords(obj)
+        for index in indices:
+            if (posed[index] - baseline[obj.name][index]).length > 1e-5:
+                moved += 1
+    bone.rotation_euler = old_rotation
+    bone.rotation_mode = old_mode
+    bpy.context.view_layer.update()
+    if moved:
+        print(bone_name, "PASS; moved weighted vertices:", moved)
+    else:
+        deformation_failures.append(bone_name + ": no vertex movement")
+        print(bone_name, "FAIL: no vertex movement")
+
+if deformation_failures:
+    print("DEFORMATION QA FAILURES:", deformation_failures)
+    raise SystemExit(1)
+print("DEFORMATION SMOKE TEST: PASS")
