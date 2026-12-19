@@ -1,4 +1,5 @@
 name: JOKO-CHAN Blender blockout
+# Trigger validation after pipeline updates
 
 on:
   push:
