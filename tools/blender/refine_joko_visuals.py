@@ -65,14 +65,8 @@ for s in (-1,1):
     uv("Eye_Sparkle",(s*0.255,-0.666,2.655),(0.035,0.014,0.05),cyan,16,10)
     uv("Eye_Secondary_Glint",(s*0.325,-0.660,2.585),(0.018,0.012,0.022),silver,12,8)
 
-# Layered shoulder-length side locks, matching the approved bob silhouette.
-for s in (-1,1):
-    for j in range(3):
-        x=s*(0.60+j*0.045)
-        z=2.45-j*0.10
-        strand=uv("Layered_Hair_Lock",(x,0.16+j*0.025,z),(0.105,0.16,0.38-j*0.025),hair if j%2==0 else hair_light)
-        strand.rotation_euler[1]=s*math.radians(8+j*5)
-    curve("Hair_Streak",[(s*0.70,-0.06,2.96),(s*0.76,-0.01,2.63),(s*0.70,0.00,2.28)],hair_light,0.018)
+# Side-lock ellipsoids removed: front/side QA showed a bulky segmented silhouette.
+# Face-framing bob curves and the unified crown remain as the current blockout.
 
 # Curved bob strands add a softer, swept silhouette around the cheeks.
 # Kept as separate editable curves in this blockout; final hair cards/sculpt
@@ -211,16 +205,12 @@ def swept_fringe(name, points, widths, depths, mat):
     return obj
 
 fringes = [
-    ([(-0.49,-0.48,3.02),(-0.47,-0.57,2.91),(-0.39,-0.60,2.79),(-0.28,-0.59,2.72)],
-     [0.014,0.054,0.048,0.005],[0.010,0.020,0.018,0.003]),
-    ([(-0.29,-0.51,3.08),(-0.27,-0.60,2.94),(-0.20,-0.62,2.81),(-0.08,-0.60,2.73)],
-     [0.012,0.054,0.048,0.005],[0.009,0.019,0.017,0.003]),
-    ([(-0.08,-0.52,3.10),(0.00,-0.62,2.96),(0.07,-0.63,2.82),(0.18,-0.60,2.74)],
-     [0.010,0.055,0.049,0.005],[0.008,0.019,0.017,0.003]),
-    ([(0.16,-0.51,3.08),(0.23,-0.60,2.94),(0.31,-0.62,2.81),(0.42,-0.57,2.74)],
-     [0.012,0.052,0.046,0.005],[0.009,0.019,0.016,0.003]),
-    ([(0.37,-0.48,3.02),(0.43,-0.56,2.91),(0.49,-0.57,2.80),(0.54,-0.52,2.74)],
-     [0.013,0.050,0.045,0.005],[0.009,0.018,0.016,0.003]),
+    ([(-0.43,-0.49,3.02),(-0.38,-0.585,2.91),(-0.24,-0.625,2.78),(-0.10,-0.61,2.72)],
+     [0.012,0.078,0.070,0.004],[0.008,0.014,0.012,0.002]),
+    ([(-0.15,-0.52,3.10),(0.00,-0.635,2.96),(0.12,-0.64,2.82),(0.25,-0.60,2.74)],
+     [0.010,0.082,0.072,0.004],[0.007,0.014,0.012,0.002]),
+    ([(0.25,-0.50,3.05),(0.35,-0.59,2.92),(0.47,-0.60,2.80),(0.55,-0.54,2.74)],
+     [0.010,0.074,0.064,0.004],[0.007,0.013,0.011,0.002]),
 ]
 for i, (path, widths, depths) in enumerate(fringes):
     swept_fringe("Hair_Bang_Lock_%02d" % i, path, widths, depths,
