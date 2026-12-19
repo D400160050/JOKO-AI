@@ -172,36 +172,33 @@ crown_sub.render_levels = 2
 # Five swept, flattened fringe meshes replace the old oval lumps.
 # Each strand follows a curved centerline and tapers to a soft tip above the eyes.
 def swept_fringe(name, points, widths, depths, mat):
-    centers = [Vector(p) for p in points]
+    # Build a flattened ribbon surface instead of a round tube. The width
+    # follows the swept lock; Solidify adds only a small edge thickness.
     verts, faces = [], []
-    sides = 16
-    for idx, center in enumerate(centers):
-        tangent = (centers[min(idx+1, len(centers)-1)] -
-                   centers[max(idx-1, 0)]).normalized()
-        across = Vector((1, 0, 0))
-        across = (across - tangent * across.dot(tangent)).normalized()
-        depth_axis = tangent.cross(across).normalized()
-        for j in range(sides):
-            a = 2.0 * math.pi * j / sides
-            v = center + across * (math.cos(a) * widths[idx]) + depth_axis * (math.sin(a) * depths[idx])
-            verts.append(tuple(v))
-    for r in range(len(centers)-1):
-        for j in range(sides):
-            a = r*sides+j
-            b = r*sides+(j+1)%sides
-            faces.append((a,b,b+sides,a+sides))
-    faces.append(tuple(range(sides-1,-1,-1)))
-    faces.append(tuple((len(centers)-1)*sides+j for j in range(sides)))
-    mesh = bpy.data.meshes.new(name+"_Mesh")
-    mesh.from_pydata(verts, [], faces); mesh.update()
+    for center, width, depth in zip(points, widths, depths):
+        x, y, z = center
+        verts.append((x - width, y, z))
+        verts.append((x + width, y, z))
+    for idx in range(len(points) - 1):
+        a = idx * 2
+        faces.append((a, a + 1, a + 3, a + 2))
+    mesh = bpy.data.meshes.new(name + "_RibbonMesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     obj.data.materials.append(mat)
-    for poly in mesh.polygons: poly.use_smooth = True
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    solid = obj.modifiers.new("Fringe_Thin_Solidify", "SOLIDIFY")
+    solid.thickness = 0.018
+    solid.offset = 0.0
     bevel = obj.modifiers.new("Fringe_Edge_Soften", "BEVEL")
-    bevel.width = 0.012; bevel.segments = 4
+    bevel.width = 0.008
+    bevel.segments = 3
     sub = obj.modifiers.new("Fringe_Surface_Soften", "SUBSURF")
-    sub.levels = 2; sub.render_levels = 2
+    sub.levels = 2
+    sub.render_levels = 2
     return obj
 
 fringes = [
