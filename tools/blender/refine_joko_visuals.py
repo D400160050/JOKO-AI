@@ -172,16 +172,22 @@ crown_sub.render_levels = 2
 # Five swept, flattened fringe meshes replace the old oval lumps.
 # Each strand follows a curved centerline and tapers to a soft tip above the eyes.
 def swept_fringe(name, points, widths, depths, mat):
-    # Build a flattened ribbon surface instead of a round tube. The width
-    # follows the swept lock; Solidify adds only a small edge thickness.
+    # Narrow, gently crowned hair ribbon with a tapered tip.
     verts, faces = [], []
     for center, width, depth in zip(points, widths, depths):
         x, y, z = center
-        verts.append((x - width, y, z))
-        verts.append((x + width, y, z))
+        verts.extend([
+            (x - width, y + depth * 0.18, z),
+            (x, y - depth, z + 0.006),
+            (x + width, y + depth * 0.18, z),
+        ])
     for idx in range(len(points) - 1):
-        a = idx * 2
-        faces.append((a, a + 1, a + 3, a + 2))
+        a = idx * 3
+        b = a + 3
+        faces.extend([
+            (a, a + 1, b + 1, b),
+            (a + 1, a + 2, b + 2, b + 1),
+        ])
     mesh = bpy.data.meshes.new(name + "_RibbonMesh")
     mesh.from_pydata(verts, [], faces)
     mesh.update()
@@ -191,10 +197,10 @@ def swept_fringe(name, points, widths, depths, mat):
     for poly in mesh.polygons:
         poly.use_smooth = True
     solid = obj.modifiers.new("Fringe_Thin_Solidify", "SOLIDIFY")
-    solid.thickness = 0.018
+    solid.thickness = 0.012
     solid.offset = 0.0
     bevel = obj.modifiers.new("Fringe_Edge_Soften", "BEVEL")
-    bevel.width = 0.008
+    bevel.width = 0.004
     bevel.segments = 3
     sub = obj.modifiers.new("Fringe_Surface_Soften", "SUBSURF")
     sub.levels = 2
@@ -202,12 +208,12 @@ def swept_fringe(name, points, widths, depths, mat):
     return obj
 
 fringes = [
-    ([(-0.43,-0.49,3.02),(-0.38,-0.585,2.91),(-0.24,-0.625,2.78),(-0.10,-0.61,2.72)],
-     [0.012,0.078,0.070,0.004],[0.008,0.014,0.012,0.002]),
-    ([(-0.15,-0.52,3.10),(0.00,-0.635,2.96),(0.12,-0.64,2.82),(0.25,-0.60,2.74)],
-     [0.010,0.082,0.072,0.004],[0.007,0.014,0.012,0.002]),
-    ([(0.25,-0.50,3.05),(0.35,-0.59,2.92),(0.47,-0.60,2.80),(0.55,-0.54,2.74)],
-     [0.010,0.074,0.064,0.004],[0.007,0.013,0.011,0.002]),
+    ([(-0.43,-0.49,3.02),(-0.41,-0.535,2.98),(-0.37,-0.575,2.92),(-0.29,-0.61,2.85),(-0.19,-0.625,2.78),(-0.10,-0.61,2.72)],
+     [0.002,0.030,0.050,0.052,0.038,0.002],[0.002,0.008,0.010,0.010,0.008,0.001]),
+    ([(-0.15,-0.52,3.10),(-0.12,-0.57,3.04),(-0.06,-0.615,2.97),(0.04,-0.64,2.88),(0.16,-0.625,2.80),(0.25,-0.60,2.74)],
+     [0.002,0.034,0.052,0.054,0.038,0.002],[0.002,0.008,0.010,0.010,0.008,0.001]),
+    ([(0.25,-0.50,3.05),(0.29,-0.545,3.00),(0.35,-0.585,2.94),(0.42,-0.605,2.87),(0.50,-0.58,2.80),(0.55,-0.54,2.74)],
+     [0.002,0.030,0.048,0.050,0.034,0.002],[0.002,0.008,0.010,0.009,0.007,0.001]),
 ]
 for i, (path, widths, depths) in enumerate(fringes):
     swept_fringe("Hair_Bang_Lock_%02d" % i, path, widths, depths,
