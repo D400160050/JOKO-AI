@@ -162,13 +162,15 @@ crown_sub = crown.modifiers.new("Crown_Soften", "SUBSURF")
 crown_sub.levels = 1
 crown_sub.render_levels = 2
 
-# Three overlapping swept bang locks replace the blunt, segmented fringe.
-# They sit in front of the crown but above the eyes, with a gentle center dip.
+# Five slimmer overlapping fringe locks create a softer swept silhouette.
+# Their lower edges stay above the eye line; reduced depth avoids a bubble-like fringe.
 for i, spec in enumerate([
-    (-0.34, -0.405, 2.925, (0.245, 0.145, 0.205), -0.16),
-    (0.00, -0.445, 2.895, (0.255, 0.145, 0.215), 0.00),
-    (0.34, -0.405, 2.925, (0.245, 0.145, 0.205), 0.16),
+    (-0.39, -0.405, 2.925, (0.155, 0.105, 0.205), -0.22),
+    (-0.20, -0.435, 2.900, (0.160, 0.105, 0.225), -0.10),
+    ( 0.00, -0.450, 2.890, (0.165, 0.105, 0.230),  0.00),
+    ( 0.20, -0.435, 2.900, (0.160, 0.105, 0.225),  0.10),
+    ( 0.39, -0.405, 2.925, (0.155, 0.105, 0.205),  0.22),
 ]):
     x, y, z, scale, tilt = spec
-    bang = uv("Hair_Bang_Lock_%02d" % i, (x, y, z), scale, hair if i == 1 else hair_light, 40, 28)
+    bang = uv("Hair_Bang_Lock_%02d" % i, (x, y, z), scale, hair if i == 2 else hair_light, 40, 28)
     bang.rotation_euler[1] = tilt
