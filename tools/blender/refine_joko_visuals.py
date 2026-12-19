@@ -157,7 +157,18 @@ for side in (-1, 1):
 # Unified crown shell: visually connects the separate blockout locks into one
 # continuous bob silhouette while keeping the face clear. Production hair cards
 # and smooth deformation weights are still a later step.
-crown = uv("Hair_Crown_Unifying_Shell", (0, 0.105, 2.79), (0.655, 0.405, 0.505), hair, 48, 32)
+crown = uv("Hair_Crown_Unifying_Shell", (0, 0.12, 2.80), (0.645, 0.365, 0.405), hair, 64, 40)
 crown_sub = crown.modifiers.new("Crown_Soften", "SUBSURF")
 crown_sub.levels = 1
 crown_sub.render_levels = 2
+
+# Three overlapping swept bang locks replace the blunt, segmented fringe.
+# They sit in front of the crown but above the eyes, with a gentle center dip.
+for i, spec in enumerate([
+    (-0.34, -0.405, 2.925, (0.245, 0.145, 0.205), -0.16),
+    (0.00, -0.445, 2.895, (0.255, 0.145, 0.215), 0.00),
+    (0.34, -0.405, 2.925, (0.245, 0.145, 0.205), 0.16),
+]):
+    x, y, z, scale, tilt = spec
+    bang = uv("Hair_Bang_Lock_%02d" % i, (x, y, z), scale, hair if i == 1 else hair_light, 40, 28)
+    bang.rotation_euler[1] = tilt
