@@ -1,25 +1,22 @@
-"""Reshape the rear hair mass into a tapered chibi bob and add integrated layer seams.
+"""Replace thin rear-hair guide curves with shallow, volumetric hair panels.
 
-This is a visual blockout refinement, not final sculpting or production skinning.
+Visual blockout refinement only. Panels are rigidly attached by the detail-bind
+pass; smooth hair deformation and final sculpting remain future work.
 """
 import bpy
 import math
-from mathutils import Vector
 
 back = bpy.data.objects.get("Hair_Back")
 if back is None or back.type != "MESH":
     raise RuntimeError("Hair_Back mesh not found")
 
-# The starter sphere becomes a slightly flatter, tapered bob silhouette.
-# Work in the mesh's local coordinates so its object transform stays intact.
+# Taper the starter rear mass toward its lower edge.
 for vert in back.data.vertices:
     x, y, z = vert.co
     zn = max(-1.0, min(1.0, z / 0.92))
     lower = max(0.0, -zn)
-    # Narrow the lower bob gently and reduce the spherical balloon profile.
     x *= 1.0 - 0.17 * lower
     y *= 0.90 + 0.04 * max(0.0, zn)
-    # Flatten the bottom edge into a soft bob line instead of a round tip.
     if zn < -0.68:
         t = min(1.0, (zn + 1.0) / 0.32)
         z = -0.92 + 0.32 * (t * t * (3.0 - 2.0 * t))
@@ -29,38 +26,69 @@ for poly in back.data.polygons:
     poly.use_smooth = True
 back["shape_refinement"] = "TAPERED REAR BOB BLOCKOUT"
 
-# Three broad, shallow curved seams follow the rear surface. They are kept
-# close to the mesh to read as layered hair rather than floating rods.
-def make_layer(name, x0, material):
-    points = []
-    for z, x in ((2.78, x0 * 0.72), (2.48, x0 * 0.92),
-                 (2.12, x0), (1.82, x0 * 0.90), (1.62, x0 * 0.72)):
-        zn = (z - 2.35) / 0.92
-        xn = x / 0.68
-        radial = max(0.08, 1.0 - xn*xn - zn*zn)
-        y = 0.34 + 0.34 * math.sqrt(radial) + 0.012
-        points.append((x, y, z))
-    curve = bpy.data.curves.new(name, "CURVE")
-    curve.dimensions = "3D"
-    curve.resolution_u = 16
-    curve.bevel_depth = 0.018
-    curve.bevel_resolution = 4
-    spline = curve.splines.new("BEZIER")
-    spline.bezier_points.add(len(points)-1)
-    for bp, co in zip(spline.bezier_points, points):
-        bp.co = co
-        bp.handle_left_type = "AUTO"
-        bp.handle_right_type = "AUTO"
-    obj = bpy.data.objects.new(name, curve)
-    bpy.context.collection.objects.link(obj)
-    obj.data.materials.append(material)
-    return obj
+# Remove previous guide curves; they looked like thin rods rather than hair.
+for obj in list(bpy.data.objects):
+    if obj.name.startswith("Bob_Back_Layer_"):
+        bpy.data.objects.remove(obj, do_unlink=True)
 
 hair = bpy.data.materials.get("JOKO Hair Violet Highlight")
 shine = bpy.data.materials.get("JOKO Hair Lavender Shine")
 if hair is None or shine is None:
     raise RuntimeError("JOKO hair materials not found")
-for idx, x in enumerate((-0.34, 0.0, 0.34)):
-    make_layer("Hair_Back_Layer_Mesh_%02d" % idx, x, shine if idx == 1 else hair)
 
-print("Rear bob silhouette reshaped and integrated layer seams added.")
+# Build each panel as a curved strip draped over the ellipsoid back mass.
+# The strips overlap slightly and have real surface area plus a thin solid shell.
+def surface_y(x, z):
+    xn = x / 0.68
+    zn = (z - 2.35) / 0.92
+    inside = max(0.035, 1.0 - xn*xn - zn*zn)
+    return 0.34 + 0.306 * math.sqrt(inside) + 0.018
+
+def make_panel(index, center_x, material):
+    rows = [
+        (2.96, 0.025),
+        (2.78, 0.105),
+        (2.52, 0.145),
+        (2.24, 0.155),
+        (1.98, 0.135),
+        (1.76, 0.095),
+        (1.64, 0.018),
+    ]
+    verts, faces = [], []
+    for row, (z, half_width) in enumerate(rows):
+        # Slightly swept centerline gives each panel a natural lock direction.
+        sweep = 0.035 * math.sin((row / (len(rows)-1)) * math.pi)
+        cx = center_x + (sweep if center_x >= 0 else -sweep)
+        for across in (-1.0, -0.5, 0.0, 0.5, 1.0):
+            x = cx + across * half_width
+            zz = z + 0.025 * across * across
+            verts.append((x, surface_y(x, zz), zz))
+    for row in range(len(rows)-1):
+        for col in range(4):
+            a = row*5 + col
+            b = a + 5
+            faces.append((a, a+1, b+1, b))
+    mesh = bpy.data.meshes.new("Hair_Back_Panel_%02d_Mesh" % index)
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new("Hair_Back_Panel_%02d" % index, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(material)
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    solid = obj.modifiers.new("Panel_Thin_Shell", "SOLIDIFY")
+    solid.thickness = 0.018
+    solid.offset = 0.0
+    bevel = obj.modifiers.new("Panel_Edge_Soften", "BEVEL")
+    bevel.width = 0.012
+    bevel.segments = 3
+    sub = obj.modifiers.new("Panel_Surface_Soften", "SUBSURF")
+    sub.levels = 1
+    sub.render_levels = 2
+    obj["visual_role"] = "VOLUMETRIC REAR HAIR LAYER BLOCKOUT"
+    return obj
+
+for idx, x in enumerate((-0.48, -0.25, 0.0, 0.25, 0.48)):
+    make_panel(idx, x, shine if idx in (1, 3) else hair)
+
+print("Rear bob tapered; five volumetric overlapping rear hair panels created.")
