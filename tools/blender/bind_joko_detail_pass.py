@@ -54,7 +54,7 @@ for obj in list(bpy.context.scene.objects):
         bound_robot.append(obj.name)
     else:
         n = obj.name
-        if n.startswith(("Layered_Hair_Lock", "Bob_Face_Frame", "Bob_Outer_Strand", "Hair_Streak")):
+        if n.startswith(("Layered_Hair_Lock", "Bob_Face_Frame", "Bob_Outer_Strand", "Hair_Streak", "Hair_Bang_Lock")):
             bone = "hair.L" if obj.location.x < 0 else "hair.R"
         elif n.startswith(("Hair_", "Headphone_", "Nose_", "Smile_", "Cheek_", "Eye_Sparkle", "Fringe_")):
             bone = "head"
