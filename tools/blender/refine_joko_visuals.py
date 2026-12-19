@@ -167,7 +167,7 @@ for old_cap in [o for o in bpy.data.objects if o.name == "Hair_Cap"]:
 # Unified crown shell: visually connects the separate blockout locks into one
 # continuous bob silhouette while keeping the face clear. Production hair cards
 # and smooth deformation weights are still a later step.
-crown = uv("Hair_Crown_Unifying_Shell", (0, 0.12, 2.80), (0.645, 0.365, 0.405), hair, 64, 40)
+crown = uv("Hair_Crown_Unifying_Shell", (0, 0.06, 2.83), (0.755, 0.575, 0.535), hair, 64, 40)
 crown_sub = crown.modifiers.new("Crown_Soften", "SUBSURF")
 crown_sub.levels = 1
 crown_sub.render_levels = 2
