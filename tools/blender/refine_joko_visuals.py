@@ -177,7 +177,7 @@ crown_sub.render_levels = 2
 def swept_fringe(name, points, widths, depths, mat):
     centers = [Vector(p) for p in points]
     verts, faces = [], []
-    sides = 12
+    sides = 16
     for idx, center in enumerate(centers):
         tangent = (centers[min(idx+1, len(centers)-1)] -
                    centers[max(idx-1, 0)]).normalized()
@@ -202,22 +202,22 @@ def swept_fringe(name, points, widths, depths, mat):
     obj.data.materials.append(mat)
     for poly in mesh.polygons: poly.use_smooth = True
     bevel = obj.modifiers.new("Fringe_Edge_Soften", "BEVEL")
-    bevel.width = 0.018; bevel.segments = 3
+    bevel.width = 0.012; bevel.segments = 4
     sub = obj.modifiers.new("Fringe_Surface_Soften", "SUBSURF")
-    sub.levels = 1; sub.render_levels = 2
+    sub.levels = 2; sub.render_levels = 2
     return obj
 
 fringes = [
     ([(-0.49,-0.48,3.02),(-0.47,-0.57,2.91),(-0.39,-0.60,2.79),(-0.28,-0.59,2.72)],
-     [0.025,0.105,0.090,0.008],[0.018,0.043,0.035,0.006]),
+     [0.018,0.078,0.068,0.006],[0.012,0.027,0.024,0.004]),
     ([(-0.29,-0.51,3.08),(-0.27,-0.60,2.94),(-0.20,-0.62,2.81),(-0.08,-0.60,2.73)],
-     [0.018,0.105,0.092,0.008],[0.014,0.040,0.034,0.006]),
+     [0.014,0.078,0.068,0.006],[0.010,0.026,0.023,0.004]),
     ([(-0.08,-0.52,3.10),(0.00,-0.62,2.96),(0.07,-0.63,2.82),(0.18,-0.60,2.74)],
-     [0.016,0.105,0.095,0.008],[0.014,0.040,0.034,0.006]),
+     [0.012,0.080,0.070,0.006],[0.010,0.026,0.023,0.004]),
     ([(0.16,-0.51,3.08),(0.23,-0.60,2.94),(0.31,-0.62,2.81),(0.42,-0.57,2.74)],
-     [0.018,0.105,0.090,0.008],[0.014,0.040,0.034,0.006]),
+     [0.014,0.078,0.068,0.006],[0.010,0.026,0.023,0.004]),
     ([(0.37,-0.48,3.02),(0.43,-0.56,2.91),(0.49,-0.57,2.80),(0.54,-0.52,2.74)],
-     [0.020,0.095,0.082,0.008],[0.016,0.038,0.030,0.006]),
+     [0.016,0.072,0.062,0.006],[0.011,0.024,0.021,0.004]),
 ]
 for i, (path, widths, depths) in enumerate(fringes):
     swept_fringe("Hair_Bang_Lock_%02d" % i, path, widths, depths,
