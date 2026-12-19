@@ -123,6 +123,44 @@ for bone_name in deformation_targets:
         deformation_failures.append(bone_name + ": no vertex movement")
         print(bone_name, "FAIL: no vertex movement")
 
+# Test the floating robot-cat on its own armature.
+robot_rig = bpy.data.objects.get("RobotCat_Rig")
+print("ROBOT-CAT DEFORMATION SMOKE TEST")
+if not robot_rig or robot_rig.type != "ARMATURE":
+    deformation_failures.append("RobotCat_Rig missing")
+else:
+    for name in ("body", "face", "ear.L", "ear.R"):
+        bone = robot_rig.pose.bones.get(name)
+        if bone is None:
+            deformation_failures.append("RobotCat_" + name + " missing bone")
+            continue
+        affected = []
+        for obj in bpy.context.scene.objects:
+            if obj.type != "MESH" or not any(m.type == "ARMATURE" and m.object == robot_rig for m in obj.modifiers):
+                continue
+            group = obj.vertex_groups.get(name)
+            if group is None:
+                continue
+            ids = [v.index for v in obj.data.vertices if any(a.group == group.index and a.weight > 1e-5 for a in v.groups)]
+            if ids:
+                affected.append((obj, ids))
+        if not affected:
+            deformation_failures.append("RobotCat_" + name + " has no weighted mesh")
+            continue
+        before = {obj.name: evaluated_coords(obj) for obj, _ in affected}
+        mode, rotation = bone.rotation_mode, bone.rotation_euler.copy()
+        bone.rotation_mode = "XYZ"
+        bone.rotation_euler[1] = rotation[1] + radians(12)
+        bpy.context.view_layer.update()
+        moved = sum(1 for obj, ids in affected for i in ids
+                    if (evaluated_coords(obj)[i] - before[obj.name][i]).length > 1e-5)
+        bone.rotation_euler = rotation
+        bone.rotation_mode = mode
+        bpy.context.view_layer.update()
+        print(name, "PASS" if moved else "FAIL", "moved vertices:", moved)
+        if not moved:
+            deformation_failures.append("RobotCat_" + name + " did not deform")
+
 if deformation_failures:
     print("DEFORMATION QA FAILURES:", deformation_failures)
     raise SystemExit(1)
