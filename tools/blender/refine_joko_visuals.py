@@ -130,14 +130,16 @@ print("JOKO visual detail pass added.")
 
 # Rear bob layers: slim curved strands add separation to the back mass.
 # They follow the rear surface and are attached to the matching hair controls.
-for idx, x in enumerate((-0.42,-0.14,0.14,0.42)):
-    side = -1 if x < 0 else 1
+for idx, x in enumerate((-0.48,-0.20,0.20,0.48)):
+    # Place contrasting tapered strand guides just above the rear bob surface
+    # so the layered silhouette remains visible in side and three-quarter views.
     curve("Bob_Back_Layer_%02d" % idx, [
-        (x*0.72,0.49,2.83),
-        (x*0.94,0.64,2.55),
-        (x,0.675,2.18),
-        (x*0.90,0.58,1.88),
-    ], hair_light if idx in (1,2) else hair, 0.022)
+        (x*0.72,0.60,2.86),
+        (x*0.90,0.73,2.62),
+        (x,0.79,2.30),
+        (x*0.92,0.73,2.02),
+        (x*0.82,0.64,1.88),
+    ], hair_light if idx in (1,2) else hair, 0.030)
 
 # Fine swept fringe curves removed: they read as extra rods in the front render.
 # Small illuminated hair clips make the silhouette read as a designed accessory.
