@@ -152,3 +152,12 @@ for side in (-1, 1):
 curve("Jacket_Zipper", [(0,-0.315,1.82),(0,-0.322,1.58),(0,-0.305,1.36)], silver, 0.012)
 for side in (-1, 1):
     uv("Shoulder_Insignia", (side*0.49,-0.255,1.86), (0.045,0.018,0.045), cyan, 16, 10)
+
+
+# Unified crown shell: visually connects the separate blockout locks into one
+# continuous bob silhouette while keeping the face clear. Production hair cards
+# and smooth deformation weights are still a later step.
+crown = uv("Hair_Crown_Unifying_Shell", (0, 0.105, 2.79), (0.655, 0.405, 0.505), hair, 48, 32)
+crown_sub = crown.modifiers.new("Crown_Soften", "SUBSURF")
+crown_sub.levels = 1
+crown_sub.render_levels = 2
