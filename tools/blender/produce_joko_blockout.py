@@ -25,6 +25,7 @@ STEPS = [
     # Create Eye_Sparkle meshes before the face-control script requires them.
     "refine_joko_visuals.py",
     "refine_joko_crown_shell.py",
+    "refine_joko_rear_bob.py",
     "build_joko_face_controls.py",
     "bind_joko_detail_pass.py",
     "skin_joko_hair_crown.py",
