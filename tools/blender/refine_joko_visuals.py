@@ -145,15 +145,7 @@ for idx, x in enumerate((-0.42,-0.14,0.14,0.42)):
         (x*0.90,0.58,1.88),
     ], hair_light if idx in (1,2) else hair, 0.022)
 
-# Fine swept fringe strands soften the segmented bang silhouette.
-for i, spec in enumerate([
-    ([(-0.47,-0.565,2.98),(-0.40,-0.595,2.80),(-0.30,-0.605,2.70)], 0.024),
-    ([(-0.24,-0.605,3.04),(-0.18,-0.625,2.86),(-0.08,-0.625,2.74)], 0.020),
-    ([(0.02,-0.615,3.06),(0.10,-0.635,2.88),(0.18,-0.615,2.73)], 0.022),
-    ([(0.29,-0.585,3.00),(0.36,-0.600,2.83),(0.43,-0.570,2.70)], 0.023),
-]):
-    curve("Fringe_Fine_Strand_%02d" % i, spec[0], hair_light, spec[1])
-
+# Fine swept fringe curves removed: they read as extra rods in the front render.
 # Small illuminated hair clips make the silhouette read as a designed accessory.
 for side in (-1, 1):
     clip = uv("Hair_Clip", (side*0.52,-0.575,2.78), (0.055,0.025,0.095), cyan, 20, 12)
