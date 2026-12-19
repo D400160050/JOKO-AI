@@ -159,6 +159,11 @@ for side in (-1, 1):
 for old_bang in [o for o in bpy.data.objects if o.name.startswith("Front_Bang")]:
     bpy.data.objects.remove(old_bang, do_unlink=True)
 
+# Remove the rough starter cap so it does not intersect the refined crown.
+# The back-hair mass and side locks remain as the bob silhouette.
+for old_cap in [o for o in bpy.data.objects if o.name == "Hair_Cap"]:
+    bpy.data.objects.remove(old_cap, do_unlink=True)
+
 # Unified crown shell: visually connects the separate blockout locks into one
 # continuous bob silhouette while keeping the face clear. Production hair cards
 # and smooth deformation weights are still a later step.
