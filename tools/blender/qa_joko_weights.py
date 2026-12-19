@@ -12,6 +12,8 @@ mesh_count = 0
 weighted_vertices = 0
 unweighted_vertices = 0
 multi_group_vertices = 0
+normalization_failures = 0
+invalid_weights = 0
 
 for obj in bpy.context.scene.objects:
     if obj.type != "MESH":
@@ -26,7 +28,8 @@ for obj in bpy.context.scene.objects:
         errors.append(f"{obj.name}: no vertex groups")
         continue
     for vertex in obj.data.vertices:
-        groups = [g.group for g in vertex.groups if g.weight > 1e-6]
+        active = [g for g in vertex.groups if g.weight > 1e-6]
+        groups = [g.group for g in active]
         if not groups:
             unweighted_vertices += 1
             errors.append(f"{obj.name}: vertex {vertex.index} has no weight")
@@ -34,9 +37,15 @@ for obj in bpy.context.scene.objects:
         weighted_vertices += 1
         if len(groups) > 1:
             multi_group_vertices += 1
-        total = sum(vertex.groups[i].weight for i in range(len(vertex.groups)))
-        if total <= 0:
-            errors.append(f"{obj.name}: vertex {vertex.index} has invalid total weight")
+        if len(groups) > 4:
+            errors.append(f"{obj.name}: vertex {vertex.index} has {len(groups)} influences (max 4)")
+        total = sum(g.weight for g in active)
+        if any((not __import__("math").isfinite(g.weight)) or g.weight < 0.0 for g in active):
+            invalid_weights += 1
+            errors.append(f"{obj.name}: vertex {vertex.index} has invalid weight value")
+        if abs(total - 1.0) > 1e-4:
+            normalization_failures += 1
+            errors.append(f"{obj.name}: vertex {vertex.index} weights sum to {total:.6f}, expected 1.0")
     for group in obj.vertex_groups:
         counts[group.name] += 1
 
@@ -48,6 +57,8 @@ print("Rig-bound mesh objects:", mesh_count)
 print("Weighted vertices:", weighted_vertices)
 print("Unweighted vertices:", unweighted_vertices)
 print("Vertices with multiple influences:", multi_group_vertices)
+print("Weight normalization failures:", normalization_failures)
+print("Invalid weight values:", invalid_weights)
 print("Vertex-group object counts:", dict(counts))
 if multi_group_vertices == 0:
     warnings.append("All vertices have at most one influence: rigid blockout weighting, not smooth skinning.")
