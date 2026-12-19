@@ -24,6 +24,18 @@ def bind(obj, rig, bone_name, modifier_name):
     obj.parent = rig
     obj.matrix_parent_inverse = rig.matrix_world.inverted()
 
+# Convert decorative hair curves into mesh geometry so they can be attached
+# to the hair controls and exported consistently with the character.
+for obj in list(bpy.context.scene.objects):
+    if obj.type == "CURVE" and obj.name.startswith((
+        "Bob_Face_Frame", "Bob_Outer_Strand", "Hair_Streak", "Fringe_Fine_Strand"
+    )):
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.convert(target="MESH")
+        obj.select_set(False)
+
 bound_main = []
 bound_robot = []
 for obj in list(bpy.context.scene.objects):
@@ -42,7 +54,7 @@ for obj in list(bpy.context.scene.objects):
         bound_robot.append(obj.name)
     else:
         n = obj.name
-        if n.startswith("Layered_Hair_Lock"):
+        if n.startswith(("Layered_Hair_Lock", "Bob_Face_Frame", "Bob_Outer_Strand", "Hair_Streak")):
             bone = "hair.L" if obj.location.x < 0 else "hair.R"
         elif n.startswith(("Hair_", "Headphone_", "Nose_", "Smile_", "Cheek_", "Eye_Sparkle", "Fringe_")):
             bone = "head"
