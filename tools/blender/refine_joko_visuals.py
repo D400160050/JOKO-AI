@@ -162,15 +162,53 @@ crown_sub = crown.modifiers.new("Crown_Soften", "SUBSURF")
 crown_sub.levels = 1
 crown_sub.render_levels = 2
 
-# Five slimmer overlapping fringe locks create a softer swept silhouette.
-# Their lower edges stay above the eye line; reduced depth avoids a bubble-like fringe.
-for i, spec in enumerate([
-    (-0.39, -0.405, 2.925, (0.155, 0.105, 0.205), -0.22),
-    (-0.20, -0.435, 2.900, (0.160, 0.105, 0.225), -0.10),
-    ( 0.00, -0.450, 2.890, (0.165, 0.105, 0.230),  0.00),
-    ( 0.20, -0.435, 2.900, (0.160, 0.105, 0.225),  0.10),
-    ( 0.39, -0.405, 2.925, (0.155, 0.105, 0.205),  0.22),
-]):
-    x, y, z, scale, tilt = spec
-    bang = uv("Hair_Bang_Lock_%02d" % i, (x, y, z), scale, hair if i == 2 else hair_light, 40, 28)
-    bang.rotation_euler[1] = tilt
+# Five swept, flattened fringe meshes replace the old oval lumps.
+# Each strand follows a curved centerline and tapers to a soft tip above the eyes.
+def swept_fringe(name, points, widths, depths, mat):
+    centers = [Vector(p) for p in points]
+    verts, faces = [], []
+    sides = 12
+    for idx, center in enumerate(centers):
+        tangent = (centers[min(idx+1, len(centers)-1)] -
+                   centers[max(idx-1, 0)]).normalized()
+        across = Vector((1, 0, 0))
+        across = (across - tangent * across.dot(tangent)).normalized()
+        depth_axis = tangent.cross(across).normalized()
+        for j in range(sides):
+            a = 2.0 * math.pi * j / sides
+            v = center + across * (math.cos(a) * widths[idx]) + depth_axis * (math.sin(a) * depths[idx])
+            verts.append(tuple(v))
+    for r in range(len(centers)-1):
+        for j in range(sides):
+            a = r*sides+j
+            b = r*sides+(j+1)%sides
+            faces.append((a,b,b+sides,a+sides))
+    faces.append(tuple(range(sides-1,-1,-1)))
+    faces.append(tuple((len(centers)-1)*sides+j for j in range(sides)))
+    mesh = bpy.data.meshes.new(name+"_Mesh")
+    mesh.from_pydata(verts, [], faces); mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    for poly in mesh.polygons: poly.use_smooth = True
+    bevel = obj.modifiers.new("Fringe_Edge_Soften", "BEVEL")
+    bevel.width = 0.018; bevel.segments = 3
+    sub = obj.modifiers.new("Fringe_Surface_Soften", "SUBSURF")
+    sub.levels = 1; sub.render_levels = 2
+    return obj
+
+fringes = [
+    ([(-0.49,-0.48,3.02),(-0.47,-0.57,2.91),(-0.39,-0.60,2.79),(-0.28,-0.59,2.72)],
+     [0.025,0.105,0.090,0.008],[0.018,0.043,0.035,0.006]),
+    ([(-0.29,-0.51,3.08),(-0.27,-0.60,2.94),(-0.20,-0.62,2.81),(-0.08,-0.60,2.73)],
+     [0.018,0.105,0.092,0.008],[0.014,0.040,0.034,0.006]),
+    ([(-0.08,-0.52,3.10),(0.00,-0.62,2.96),(0.07,-0.63,2.82),(0.18,-0.60,2.74)],
+     [0.016,0.105,0.095,0.008],[0.014,0.040,0.034,0.006]),
+    ([(0.16,-0.51,3.08),(0.23,-0.60,2.94),(0.31,-0.62,2.81),(0.42,-0.57,2.74)],
+     [0.018,0.105,0.090,0.008],[0.014,0.040,0.034,0.006]),
+    ([(0.37,-0.48,3.02),(0.43,-0.56,2.91),(0.49,-0.57,2.80),(0.54,-0.52,2.74)],
+     [0.020,0.095,0.082,0.008],[0.016,0.038,0.030,0.006]),
+]
+for i, (path, widths, depths) in enumerate(fringes):
+    swept_fringe("Hair_Bang_Lock_%02d" % i, path, widths, depths,
+                 hair if i == 2 else hair_light)
