@@ -123,9 +123,12 @@ for s in (-1,1):
 curve("RobotCat_Tail",[(-1.52,0.16,1.72),(-1.72,0.20,1.82),(-1.76,0.16,2.02)],silver,0.045)
 uv("RobotCat_TailTip",(-1.76,0.16,2.02),(0.07,0.07,0.07),cyan)
 
-# Floating holographic particles around the character.
-for i, (x,y,z) in enumerate([(-1.05,-0.25,2.65),(0.98,-0.18,2.92),(0.92,0.0,1.65),(-0.92,0.05,0.95)]):
-    uv("Holo_Particle_%02d"%i,(x,y,z),(0.045,0.045,0.045),cyan if i%2==0 else violet,16,10)
+# Remove the decorative floating particles from earlier blockout passes.
+# They read as disconnected geometry in the front render and are not part of
+# the approved character silhouette.
+for obj in list(bpy.data.objects):
+    if obj.name.startswith("Holo_Particle_"):
+        bpy.data.objects.remove(obj, do_unlink=True)
 
 bpy.context.scene["visual_detail_pass"] = "LAYERED BLOCKOUT DETAIL - VISUAL QA REQUIRED"
 print("JOKO visual detail pass added.")
