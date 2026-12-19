@@ -26,7 +26,7 @@ for ring in range(1, rings + 1):
     for j in range(segments):
         phi = 2.0 * math.pi * j / segments
         front_to_back = math.cos(phi)
-        lower_z = 2.43 - 0.48 * front_to_back
+        lower_z = 2.20 - 0.50 * front_to_back
         theta_max = math.acos(max(-0.98, min(0.98, (lower_z - cz) / rz)))
         theta = max(0.025, theta_max * u)
         x = cx + rx * math.sin(theta) * math.sin(phi)
@@ -67,5 +67,5 @@ sub = obj.modifiers.new("Crown_Soften", "SUBSURF")
 sub.levels = 1
 sub.render_levels = 2
 
-obj["hair_shell_design"] = "OPEN FOREHEAD / LONGER REAR BOB BLOCKOUT"
+obj["hair_shell_design"] = "SCALP COVER / CONTINUOUS LONGER REAR BOB BLOCKOUT"
 print("Rebuilt hair crown as an open-front shell.")
