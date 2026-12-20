@@ -36,15 +36,15 @@ Do not mark this asset final or remove the export guard until all gates are sati
 
 ## Latest CI verification (2026-12-20)
 
-- Commit tested: `05e47449274aef608b05cdb3a3ce4431a38c4430`.
+- Commit tested: `b1c923047f9fad01efe6f45d626faf9ae71e2774`.
 - Blender generation, structural validation, weight audit, deformation sanity QA, and all three preview renders completed successfully in GitHub Actions.
-- The three preview images were generated (front, three-quarter, and side), but GitHub rejected the artifact upload because the Actions storage quota was full. The workflow log reports that storage usage is recalculated every 6-12 hours.
-- Therefore the preview has **not** been visually inspected against the approved reference yet. A green render step is not visual sign-off.
+- The three preview images were generated (front, three-quarter, and side) in workflow run `50586193868`, but GitHub rejected the artifact upload because the Actions storage quota was full. The upload step is configured to continue on error, so the overall job shows success even though no artifact was published. The workflow log reports that storage usage is recalculated every 6-12 hours.
+- Therefore the preview has **not** been visually inspected against the approved reference yet. A green render step is not visual sign-off. The latest run's artifact list is empty.
 - The GLB export guard remains in place. Do not export or mark the character production-ready until smooth skinning, visual review, animation review, GLB re-import, and Poco F7 runtime testing are complete.
 
 ## Next production actions
 
-1. Retrieve the QA preview after Actions artifact storage becomes available, then compare front/side/three-quarter views with the approved reference.
+1. Retrieve the QA preview after Actions artifact storage becomes available, then compare front/side/three-quarter views with the approved reference. Do not treat the upload step's green status as proof that an artifact exists.
 2. Correct visible silhouette, hair, face, headphone, outfit, and robot-cat differences based on that review.
 3. Replace rigid per-part blockout weights with smooth production skinning and inspect each required animation.
 4. Export and validate real GLB assets only after the preceding review gates pass.
