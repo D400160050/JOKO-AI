@@ -33,6 +33,8 @@ jobs:
 
       - name: Audit character vertex weights
         run: blender --background joko_chan_blockout.blend --python tools/blender/qa_joko_weights.py
+      - name: Run pose deformation sanity QA
+        run: blender --background joko_chan_blockout.blend --python tools/blender/qa_joko_deformation.py
 
       - name: Render neutral blockout preview
         run: |
