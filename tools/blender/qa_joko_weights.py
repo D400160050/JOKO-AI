@@ -28,11 +28,34 @@ for obj in bpy.context.scene.objects:
         errors.append(f"{obj.name}: no vertex groups")
         continue
     for vertex in obj.data.vertices:
-        active = [g for g in vertex.groups if g.weight > 1e-6]
+        # Validate every stored assignment before filtering active influences.
+        # Otherwise NaN/negative values can be silently excluded by the
+        # positive-weight filter and escape the audit.
+        bad_assignment = False
+        for assignment in vertex.groups:
+            weight = assignment.weight
+            if (
+                not __import__("math").isfinite(weight)
+                or weight < 0.0
+                or weight > 1.0 + 1e-4
+                or assignment.group < 0
+                or assignment.group >= len(obj.vertex_groups)
+            ):
+                bad_assignment = True
+                errors.append(
+                    f"{obj.name}: vertex {vertex.index} has invalid stored weight/group assignment"
+                )
+        if bad_assignment:
+            invalid_weights += 1
+
+        active = [
+            g for g in vertex.groups
+            if __import__("math").isfinite(g.weight) and g.weight > 1e-6
+        ]
         groups = [g.group for g in active]
         if not groups:
             unweighted_vertices += 1
-            errors.append(f"{obj.name}: vertex {vertex.index} has no weight")
+            errors.append(f"{obj.name}: vertex {vertex.index} has no valid positive weight")
             continue
         weighted_vertices += 1
         if len(groups) > 1:
@@ -40,14 +63,13 @@ for obj in bpy.context.scene.objects:
         if len(groups) > 4:
             errors.append(f"{obj.name}: vertex {vertex.index} has {len(groups)} influences (max 4)")
         total = sum(g.weight for g in active)
-        if any((not __import__("math").isfinite(g.weight)) or g.weight < 0.0 for g in active):
-            invalid_weights += 1
-            errors.append(f"{obj.name}: vertex {vertex.index} has invalid weight value")
         if abs(total - 1.0) > 1e-4:
             normalization_failures += 1
             errors.append(f"{obj.name}: vertex {vertex.index} weights sum to {total:.6f}, expected 1.0")
     for group in obj.vertex_groups:
         counts[group.name] += 1
+        if group.name not in rig.data.bones:
+            warnings.append(f"{obj.name}: vertex group '{group.name}' does not match a JOKO rig bone.")
 
 if mesh_count == 0:
     errors.append("No character meshes linked to JOKO_Rig")
