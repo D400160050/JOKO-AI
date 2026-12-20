@@ -87,6 +87,28 @@ for prefix in ("Upper_Lash", "Brow_Soft", "Eye_Secondary_Glint", "Headphone_Cent
     check(any(o.name.startswith(prefix) for o in bpy.context.scene.objects),
           "approved visual detail exists: " + prefix)
 
+# New tapered face-framing ribbons must exist on both sides and remain
+# separately editable for visual review.
+face_frame_locks = [
+    o for o in bpy.context.scene.objects
+    if o.type == "MESH" and o.name.startswith("Face_Frame_Lock_")
+]
+check(len(face_frame_locks) == 4,
+      "four tapered face-framing hair ribbons exist")
+check(
+    sum(1 for o in face_frame_locks if "_L_" in o.name) == 2
+    and sum(1 for o in face_frame_locks if "_R_" in o.name) == 2,
+    "face-framing ribbons are balanced left/right",
+)
+for lock in face_frame_locks:
+    expected = "hair.L" if "_L_" in lock.name else "hair.R" if "_R_" in lock.name else None
+    check(
+        expected is not None
+        and any(g.name == expected for g in lock.vertex_groups)
+        and any(m.type == "ARMATURE" and m.object == main for m in lock.modifiers),
+        lock.name + " is bound to its matching side hair control",
+    )
+
 # Approved bob haircut silhouette checks.
 for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand", "Hair_Bang_Lock"):
     check(sum(1 for o in bpy.context.scene.objects if o.name.startswith(prefix)) >= 2,
