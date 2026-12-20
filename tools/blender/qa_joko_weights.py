@@ -71,6 +71,19 @@ for obj in bpy.context.scene.objects:
         if group.name not in rig.data.bones:
             warnings.append(f"{obj.name}: vertex group '{group.name}' does not match a JOKO rig bone.")
 
+    # Hand meshes must follow their corresponding arm, not the torso.
+    if obj.name.startswith("Hand"):
+        expected_bone = "upper_arm.L" if obj.location.x < 0 else "upper_arm.R"
+        expected_group = obj.vertex_groups.get(expected_bone)
+        stale_spine_group = obj.vertex_groups.get("spine")
+        if expected_group is None:
+            errors.append(f"{obj.name}: missing expected hand group {expected_bone}")
+        if stale_spine_group is not None and any(
+            assignment.group == stale_spine_group.index and assignment.weight > 1e-6
+            for vertex in obj.data.vertices for assignment in vertex.groups
+        ):
+            errors.append(f"{obj.name}: hand still has torso spine weights")
+
 if mesh_count == 0:
     errors.append("No character meshes linked to JOKO_Rig")
 
