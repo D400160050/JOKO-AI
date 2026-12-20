@@ -39,7 +39,10 @@ for obj in list(bpy.context.scene.objects):
         if obj.name.startswith(prefixes):
             target = bone_name
             break
-    if obj.name.startswith("Upper_Arm"):
+    # Side locks must be assigned before the broad Hair_ -> head rule.
+    if obj.name.startswith("Hair_Side_Lock"):
+        target = "hair.L" if obj.location.x < 0 else "hair.R"
+    elif obj.name.startswith("Upper_Arm"):
         target = "upper_arm.L" if obj.location.x < 0 else "upper_arm.R"
     elif obj.name.startswith("Hand"):
         target = "upper_arm.L" if obj.location.x < 0 else "upper_arm.R"
