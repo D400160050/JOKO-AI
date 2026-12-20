@@ -40,7 +40,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buildUi()
         requestNotificationPermissionIfNeeded()
         restoreHistory()
-        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. Masukkan OpenAI API key melalui Pengaturan untuk mulai ngobrol.")
+        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. Masukkan Gemini API key melalui Pengaturan untuk mulai ngobrol.")
     }
 
     private fun buildUi() {
@@ -170,12 +170,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun settingsDialog() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 0) }
         val key = EditText(this).apply {
-            hint = "OpenAI API key"
+            hint = "Gemini API key"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(SecureApiKey.read(this@MainActivity))
         }
         box.addView(key)
-        box.addView(TextView(this).apply { text = "Gunakan OpenAI API key. Pemakaian API dapat dikenai biaya sesuai penggunaan akun OpenAI." })
+        box.addView(TextView(this).apply { text = "Gunakan Gemini API key dari Google AI Studio. Periksa batas kuota gratis yang berlaku pada akun dan model yang dipilih." })
         box.addView(TextView(this).apply { text = "Simpan API key dengan aman. Jangan bagikan key kepada orang lain." })
         box.addView(TextView(this).apply { text = "Profil suara (mengikuti suara bahasa Indonesia yang tersedia di HP)" })
         val voices = Spinner(this).apply {
@@ -184,7 +184,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setSelection(prefs.getInt("voice_profile", 0).coerceIn(0, 2))
         }
         box.addView(voices)
-        AlertDialog.Builder(this).setTitle("Pengaturan JOKO • OpenAI").setView(box)
+        AlertDialog.Builder(this).setTitle("Pengaturan JOKO • Gemini").setView(box)
             .setPositiveButton("Simpan") { _, _ ->
                 try {
                     SecureApiKey.write(this, key.text.toString().trim())
@@ -245,7 +245,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun askAI(prompt: String) {
         val key = try { SecureApiKey.read(this) } catch (_: Exception) { "" }
         if (key.isBlank()) {
-            addBubble("JOKO-CHAN: OpenAI API key belum diisi. Buka Pengaturan untuk mengaturnya.")
+            addBubble("JOKO-CHAN: Gemini API key belum diisi. Buka Pengaturan untuk mengaturnya.")
             return
         }
         requestInProgress = true
@@ -253,42 +253,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setCharacterState(CharacterState.THINKING)
         val conversationContext = recentConversationMessages(prompt)
         addBubble("JOKO-CHAN: Sebentar ya, aku sedang berpikir...")
-        thread(name = "joko-openai-request") {
+        thread(name = "joko-gemini-request") {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL("https://api.openai.com/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+                connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20000
                     readTimeout = 45000
-                    setRequestProperty("Authorization", "Bearer $key")
+                    setRequestProperty("x-goog-api-key", key)
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     doOutput = true
                 }
-                val messages = JSONArray()
-                    .put(JSONObject()
-                        .put("role", "system")
-                        .put("content", "Kamu adalah JOKO, asisten pribadi yang ramah dan membantu. Gunakan bahasa Indonesia secara alami. Jawab jelas, relevan, dan sesuai konteks percakapan. Jangan mengaku memiliki kemampuan atau akses yang tidak tersedia.")
+                val contents = JSONArray()
+                contents.put(
+                    JSONObject().put("role", "user").put(
+                        "parts", JSONArray().put(
+                            JSONObject().put("text",
+                                "Kamu adalah JOKO, asisten pribadi ramah yang berbicara bahasa Indonesia. Jawab jelas, relevan, dan sesuai konteks percakapan. Jangan mengaku memiliki kemampuan atau akses yang tidak tersedia.\n\n" +
+                                    conversationContext.joinToString("\n") { item ->
+                                        val role = if (item.optString("role") == "assistant") "JOKO" else "Pengguna"
+                                        "$role: ${item.optString("content")}"
+                                    } +
+                                    "\nPengguna: $prompt"
+                            )
+                        )
                     )
-                conversationContext.forEach { messages.put(it) }
-                messages.put(JSONObject().put("role", "user").put("content", prompt))
-                val body = JSONObject()
-                    .put("model", "gpt-4o-mini")
-                    .put("messages", messages)
-                    .put("temperature", 0.7)
-                    .toString()
+                )
+                val body = JSONObject().put("contents", contents)
+                    .put("generationConfig", JSONObject().put("temperature", 0.7)).toString()
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val json = JSONObject(response.ifBlank { "{}" })
                 val answer = if (code in 200..299) {
-                    json.optJSONArray("choices")?.optJSONObject(0)
-                        ?.optJSONObject("message")?.optString("content")
+                    json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+                        ?.let { parts -> (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text") }.filter { it.isNotBlank() }.joinToString("\n") }
                         ?.takeIf { it.isNotBlank() } ?: "Maaf, jawaban AI kosong. Coba lagi."
                 } else {
                     val detail = json.optJSONObject("error")?.optString("message")
                         ?.takeIf { it.isNotBlank() } ?: "HTTP $code"
-                    "Permintaan OpenAI gagal ($code): $detail"
+                    "Permintaan Gemini gagal ($code): $detail"
                 }
                 addBubble("JOKO-CHAN: $answer")
                 if (voiceOn && answer.isNotBlank()) runOnUiThread {
