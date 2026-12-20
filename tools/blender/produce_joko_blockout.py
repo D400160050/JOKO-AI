@@ -24,6 +24,7 @@ STEPS = [
     "build_robot_cat_rig.py",
     # Create Eye_Sparkle meshes before the face-control script requires them.
     "refine_joko_visuals.py",
+    "refine_joko_accessories.py",
     "refine_joko_crown_shell.py",
     "refine_joko_rear_bob.py",
     "refine_joko_proportions.py",
