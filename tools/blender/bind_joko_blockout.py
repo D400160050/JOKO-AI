@@ -41,6 +41,12 @@ for obj in list(bpy.context.scene.objects):
             break
     if obj.name.startswith("Upper_Arm"):
         target = "upper_arm.L" if obj.location.x < 0 else "upper_arm.R"
+    elif obj.name.startswith("Hand"):
+        target = "upper_arm.L" if obj.location.x < 0 else "upper_arm.R"
+        # Remove the previous body assignment when rebinding an existing scene.
+        stale_body_group = obj.vertex_groups.get("spine")
+        if stale_body_group is not None:
+            obj.vertex_groups.remove(stale_body_group)
     elif obj.name.startswith(("Leg", "Boot")):
         target = "upper_leg.L" if obj.location.x < 0 else "upper_leg.R"
 
