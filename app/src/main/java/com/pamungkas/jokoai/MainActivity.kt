@@ -144,7 +144,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun persistHistory() {
         val history = JSONArray()
-        for (i in 0 until chat.childCount) {
+        val firstIndex = (chat.childCount - 80).coerceAtLeast(0)
+        for (i in firstIndex until chat.childCount) {
             val line = (chat.getChildAt(i) as? TextView)?.text?.toString() ?: continue
             history.put(line)
         }
