@@ -151,11 +151,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val line = (chat.getChildAt(i) as? TextView)?.text?.toString() ?: continue
             history.put(line)
         }
-        prefs.edit().putString("chat_history", history.toString()).apply()
+        SecureChatHistory.write(this, history.toString())
     }
 
     private fun restoreHistory() {
-        val raw = prefs.getString("chat_history", null) ?: return
+        val raw = SecureChatHistory.read(this) ?: return
         try {
             val history = JSONArray(raw)
             for (i in 0 until history.length()) {
