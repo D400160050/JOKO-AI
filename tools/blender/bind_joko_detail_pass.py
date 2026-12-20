@@ -57,7 +57,17 @@ for obj in list(bpy.context.scene.objects):
         if n.startswith("Hair_Back_Panel_"):
             panel_index = int(n.rsplit("_", 1)[-1])
             bone = "hair.L" if panel_index < 2 else ("head" if panel_index == 2 else "hair.R")
-        elif n.startswith(("Layered_Hair_Lock", "Long_Hair_Lock", "Bob_Face_Frame", "Bob_Outer_Strand", "Bob_Back_Layer", "Hair_Streak", "Hair_Bang_Lock")):
+        elif n.startswith("Long_Hair_Lock"):
+            # These meshes are authored with world-like vertex coordinates and
+            # an origin at (0, 0, 0), so obj.location.x cannot identify the side.
+            # Their explicit L/R name is the authoritative side assignment.
+            if "_L_" in n:
+                bone = "hair.L"
+            elif "_R_" in n:
+                bone = "hair.R"
+            else:
+                raise RuntimeError("Long hair lock has no explicit side in its name: " + n)
+        elif n.startswith(("Layered_Hair_Lock", "Bob_Face_Frame", "Bob_Outer_Strand", "Bob_Back_Layer", "Hair_Streak", "Hair_Bang_Lock")):
             bone = "hair.L" if obj.location.x < 0 else "hair.R"
         elif n.startswith(("Hair_", "Headphone_", "Nose_", "Smile_", "Cheek_", "Eye_Sparkle", "Fringe_")):
             bone = "head"
