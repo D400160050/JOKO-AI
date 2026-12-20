@@ -251,6 +251,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         requestInProgress = true
         runOnUiThread { sendButton.isEnabled = false; speechButton.isEnabled = false }
         setCharacterState(CharacterState.THINKING)
+        val conversationContext = recentConversationMessages(prompt)
         addBubble("JOKO-CHAN: Sebentar ya, aku sedang berpikir...")
         thread(name = "joko-openai-request") {
             var connection: HttpURLConnection? = null
@@ -268,7 +269,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .put("role", "system")
                         .put("content", "Kamu adalah JOKO, asisten pribadi yang ramah dan membantu. Gunakan bahasa Indonesia secara alami. Jawab jelas, relevan, dan sesuai konteks percakapan. Jangan mengaku memiliki kemampuan atau akses yang tidak tersedia.")
                     )
-                recentConversationMessages(prompt).forEach { messages.put(it) }
+                conversationContext.forEach { messages.put(it) }
                 messages.put(JSONObject().put("role", "user").put("content", prompt))
                 val body = JSONObject()
                     .put("model", "gpt-4o-mini")
