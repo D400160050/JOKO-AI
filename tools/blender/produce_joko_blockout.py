@@ -34,6 +34,7 @@ STEPS = [
     "skin_joko_hair_crown.py",
     "animate_joko_hair.py",
     "smooth_joko_surfaces.py",
+    "refine_joko_surface_quality.py",
 ]
 
 def run_step(filename):
