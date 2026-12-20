@@ -10,7 +10,7 @@ on:
       - ".github/workflows/joko-chan-preview.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: joko-chan-qa-preview
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   render-and-store-previews:
-    name: Build scene and store compact JPG previews
+    name: Build scene and publish compact JPG previews
     runs-on: ubuntu-latest
     steps:
       - name: Checkout development branch
@@ -39,16 +39,13 @@ jobs:
       - name: Render front, three-quarter, and side JPG previews
         run: blender --background --python tools/blender/render_joko_qa_previews.py
 
-      - name: Commit compact previews to the development branch
-        env:
-          BRANCH_NAME: feature/joko-3d-wake-word-foundation
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add qa-previews/front.jpg qa-previews/three-quarter.jpg qa-previews/side.jpg
-          if git diff --cached --quiet; then
-            echo "Preview images are unchanged; no commit is needed."
-          else
-            git commit -m "Update JOKO-CHAN visual QA previews"
-            git push origin "HEAD:${BRANCH_NAME}"
-          fi
+      - name: Upload previews as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: joko-chan-qa-previews
+          path: |
+            qa-previews/front.jpg
+            qa-previews/three-quarter.jpg
+            qa-previews/side.jpg
+          if-no-files-found: error
+          retention-days: 7
