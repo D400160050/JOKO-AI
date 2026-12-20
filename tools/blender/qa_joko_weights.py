@@ -163,8 +163,16 @@ else:
         bone.rotation_mode = "XYZ"
         bone.rotation_euler[1] = rotation[1] + radians(12)
         bpy.context.view_layer.update()
-        moved = sum(1 for obj, ids in affected for i in ids
-                    if (evaluated_coords(obj)[i] - before[obj.name][i]).length > 1e-5)
+        # Evaluate each object once per pose. Calling evaluated_coords inside
+        # the vertex loop repeatedly rebuilds the same evaluated mesh and can
+        # make this QA prohibitively slow on detailed companion geometry.
+        posed = {obj.name: evaluated_coords(obj) for obj, _ in affected}
+        moved = sum(
+            1
+            for obj, ids in affected
+            for i in ids
+            if (posed[obj.name][i] - before[obj.name][i]).length > 1e-5
+        )
         bone.rotation_euler = rotation
         bone.rotation_mode = mode
         bpy.context.view_layer.update()
