@@ -92,14 +92,25 @@ for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand", "Hair_Bang_Lock"):
     check(sum(1 for o in bpy.context.scene.objects if o.name.startswith(prefix)) >= 2,
           "bob hairstyle detail exists: " + prefix)
 
-# Ensure the new face-framing strands are actual smooth curve geometry,
-# have visible bevel thickness, and exist on both sides of the face.
+# Ensure face-framing strands retain real volume after curve-to-mesh conversion.
+# Curve bevel geometry is baked into the mesh during conversion, so checking for
+# live SOLIDIFY/BEVEL modifiers on converted meshes would incorrectly fail.
 for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand"):
     strands = [o for o in bpy.context.scene.objects if o.name.startswith(prefix)]
     check(len(strands) == 2 and all(o.type in ("CURVE", "MESH") for o in strands),
           prefix + " has paired curve geometry")
-    check(all((o.data.bevel_depth > 0 if o.type == "CURVE" else any(m.type in ("SOLIDIFY", "BEVEL") for m in o.modifiers)) for o in strands),
-          prefix + " has visible strand thickness")
+    def has_visible_thickness(obj):
+        if obj.type == "CURVE":
+            return obj.data.bevel_depth > 0 and len(obj.data.splines) > 0
+        if obj.type != "MESH" or len(obj.data.polygons) == 0:
+            return False
+        # Converted bevelled curves are closed tube meshes. Confirm non-flat
+        # bounds on all axes instead of requiring modifiers whose geometry
+        # has already been applied by Blender's conversion operator.
+        dims = obj.dimensions
+        return min(dims.x, dims.y, dims.z) > 0.01 and len(obj.data.vertices) >= 12
+    check(all(has_visible_thickness(o) for o in strands),
+          prefix + " has visible strand thickness");
 
 detail_names = ("Hair_Back_Panel_", "Jacket_Core", "Smile_Line", "RobotCat_Tail")
 for prefix in detail_names:
