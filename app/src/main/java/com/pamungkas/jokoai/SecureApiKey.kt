@@ -10,7 +10,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Encrypts the Gemini API key with a key held by Android Keystore. */
+/** Encrypts the API key with a key held by Android Keystore. */
 internal object SecureApiKey {
     private const val PREFS = "joko"
     private const val LEGACY_KEY = "api_key"
