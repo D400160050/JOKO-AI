@@ -1,8 +1,13 @@
 name: Android build
 
-# APK builds are intentionally manual while JOKO-CHAN's 3D character is in production.
+# Manual builds remain available; this branch push is used for the one-time debug APK attempt.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/joko-3d-wake-word-foundation
+    paths:
+      - '.github/workflows/android-build.yml'
 
 permissions:
   contents: read
