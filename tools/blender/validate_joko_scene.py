@@ -88,7 +88,7 @@ for prefix in ("Upper_Lash", "Brow_Soft", "Eye_Secondary_Glint", "Headphone_Cent
           "approved visual detail exists: " + prefix)
 
 # Approved bob haircut silhouette checks.
-for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand", "Fringe_Fine_Strand"):
+for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand", "Hair_Bang_Lock"):
     check(sum(1 for o in bpy.context.scene.objects if o.name.startswith(prefix)) >= 2,
           "bob hairstyle detail exists: " + prefix)
 
@@ -101,7 +101,7 @@ for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand"):
     check(all((o.data.bevel_depth > 0 if o.type == "CURVE" else any(m.type in ("SOLIDIFY", "BEVEL") for m in o.modifiers)) for o in strands),
           prefix + " has visible strand thickness")
 
-detail_names = ("Layered_Hair_Lock", "Jacket_Core", "Smile_Line", "RobotCat_Tail")
+detail_names = ("Hair_Back_Panel_", "Jacket_Core", "Smile_Line", "RobotCat_Tail")
 for prefix in detail_names:
     check(any(o.name.startswith(prefix) for o in bpy.context.scene.objects),
           "visual detail exists: " + prefix)
@@ -124,7 +124,7 @@ check("hair.L" in hair_bones and "hair.R" in hair_bones,
       "independent left/right hair bones exist")
 hair_locks = [
     o for o in bpy.context.scene.objects if o.type == "MESH"
-    and o.name.startswith(("Layered_Hair_Lock", "Long_Hair_Lock"))
+    and o.name.startswith(("Hair_Back_Panel_", "Long_Hair_Lock"))
     and any(m.type == "ARMATURE" and m.object == main for m in o.modifiers)
     and any(g.name in ("hair.L", "hair.R") for g in o.vertex_groups)
 ]
