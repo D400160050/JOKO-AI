@@ -294,7 +294,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } else {
                     val detail = json.optJSONObject("error")?.optString("message")
                         ?.takeIf { it.isNotBlank() } ?: "HTTP $code"
-                    "Permintaan Gemini gagal ($code): $detail"
+                    val guidance = when (code) {
+                        400 -> "Format permintaan ditolak. Coba pesan yang lebih sederhana."
+                        401, 403 -> "Periksa API key dan izin proyek Google AI Studio."
+                        404 -> "Model tidak tersedia untuk proyek ini."
+                        429 -> "Kuota atau batas permintaan Free Tier tercapai. Tunggu kuota tersedia lagi."
+                        in 500..599 -> "Layanan Google sedang bermasalah. Coba lagi nanti."
+                        else -> "Periksa pengaturan API dan koneksi internet."
+                    }
+                    "Gemini gagal ($code). $guidance Detail: $detail"
                 }
                 addBubble("JOKO-CHAN: $answer")
                 if (shouldSpeakAnswer && answer.isNotBlank()) runOnUiThread {
@@ -305,7 +313,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } catch (e: Exception) {
                 setCharacterState(CharacterState.IDLE)
-                addBubble("JOKO-CHAN: Tidak dapat terhubung. Periksa internet dan konfigurasi API. (${e.localizedMessage ?: "kesalahan tidak diketahui"})")
+                val reason = when (e) {
+                    is java.net.SocketTimeoutException -> "Waktu koneksi habis. Coba lagi."
+                    is java.net.UnknownHostException -> "Internet atau DNS tidak tersedia."
+                    else -> e.localizedMessage ?: "kesalahan tidak diketahui"
+                }
+                addBubble("JOKO-CHAN: Tidak dapat menghubungi Gemini. $reason")
             } finally {
                 connection?.disconnect()
                 requestInProgress = false
