@@ -6,6 +6,10 @@ pass; smooth hair deformation and final sculpting remain future work.
 import bpy
 import math
 
+# Remove oversized starter side-lock ellipsoids; face-framing ribbons provide the side silhouette.
+for side_lock in [o for o in bpy.data.objects if o.name.startswith("Hair_Side_Lock")]:
+    bpy.data.objects.remove(side_lock, do_unlink=True)
+
 back = bpy.data.objects.get("Hair_Back")
 if back is None or back.type != "MESH":
     raise RuntimeError("Hair_Back mesh not found")
@@ -16,10 +20,10 @@ for vert in back.data.vertices:
     zn = max(-1.0, min(1.0, z / 0.92))
     lower = max(0.0, -zn)
     x *= 1.0 - 0.17 * lower
-    y *= 0.90 + 0.04 * max(0.0, zn)
+    y *= 0.78 + 0.04 * max(0.0, zn)
     if zn < -0.68:
         t = min(1.0, (zn + 1.0) / 0.32)
-        z = -0.92 + 0.32 * (t * t * (3.0 - 2.0 * t))
+        z = -0.92 + 0.28 * (1.0 - (t * t * (3.0 - 2.0 * t)))
     vert.co = (x, y, z)
 back.data.update()
 for poly in back.data.polygons:
@@ -51,8 +55,8 @@ def make_panel(index, center_x, material):
         (2.52, 0.145),
         (2.24, 0.155),
         (1.98, 0.135),
-        (1.76, 0.095),
-        (1.64, 0.018),
+        (1.94, 0.090),
+        (1.82, 0.018),
     ]
     verts, faces = [], []
     for row, (z, half_width) in enumerate(rows):
@@ -91,4 +95,4 @@ def make_panel(index, center_x, material):
 for idx, x in enumerate((-0.48, -0.25, 0.0, 0.25, 0.48)):
     make_panel(idx, x, shine if idx in (1, 3) else hair)
 
-print("Rear bob tapered; five volumetric overlapping rear hair panels created.")
+print("Rear bob shortened and slimmed; five overlapping rear hair panels created; oversized side-lock ellipsoids removed.")
