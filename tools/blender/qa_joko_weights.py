@@ -71,6 +71,25 @@ for obj in bpy.context.scene.objects:
         if group.name not in rig.data.bones:
             warnings.append(f"{obj.name}: vertex group '{group.name}' does not match a JOKO rig bone.")
 
+    # Original side-lock meshes must follow their matching hair controls.
+    if obj.name.startswith("Hair_Side_Lock"):
+        expected_bone = "hair.L" if obj.location.x < 0 else "hair.R"
+        expected_group = obj.vertex_groups.get(expected_bone)
+        if expected_group is None:
+            errors.append(f"{obj.name}: missing expected side-hair group {expected_bone}")
+        else:
+            wrong_hair_vertices = [
+                vertex.index for vertex in obj.data.vertices
+                if not any(
+                    assignment.group == expected_group.index and assignment.weight > 1e-6
+                    for assignment in vertex.groups
+                )
+            ]
+            if wrong_hair_vertices:
+                errors.append(
+                    f"{obj.name}: {len(wrong_hair_vertices)} vertices are not weighted to {expected_bone}"
+                )
+
     # Hand meshes must follow their corresponding arm, not the torso.
     if obj.name.startswith("Hand"):
         expected_bone = "upper_arm.L" if obj.location.x < 0 else "upper_arm.R"
