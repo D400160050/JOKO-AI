@@ -26,6 +26,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var sendButton: Button
     private lateinit var speechButton: Button
     private lateinit var tts: TextToSpeech
+    @Volatile private var ttsReady = false
+    @Volatile private var activityDestroyed = false
     private val prefs by lazy { getSharedPreferences("joko", MODE_PRIVATE) }
     private var voiceOn = true
     private var chatOn = true
@@ -200,15 +202,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun applyVoice() {
-        if (!::tts.isInitialized) return
-        val profile = prefs.getInt("voice_profile", 0)
-        val available = tts.voices?.filter { it.locale.language == "id" } ?: emptyList()
-        val chosen = when (profile) {
-            0 -> available.firstOrNull { it.name.contains("female", true) || it.name.contains("woman", true) }
-            1 -> available.firstOrNull { it.name.contains("male", true) || it.name.contains("man", true) }
-            else -> null
-        } ?: available.firstOrNull()
-        if (chosen != null) tts.voice = chosen else tts.language = Locale("id", "ID")
+        if (!::tts.isInitialized || !ttsReady) return
+        try {
+            val available = tts.voices?.filter { it.locale.language == "id" }.orEmpty()
+            val profile = prefs.getInt("voice_profile", 0)
+            val chosen = when (profile) {
+                0 -> available.firstOrNull { it.name.contains("female", true) || it.name.contains("woman", true) }
+                1 -> available.firstOrNull { it.name.contains("male", true) || it.name.contains("man", true) }
+                else -> null
+            } ?: available.firstOrNull()
+            if (chosen != null) {
+                tts.voice = chosen
+            } else {
+                val result = tts.setLanguage(Locale("id", "ID"))
+                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    Toast.makeText(this, "Suara bahasa Indonesia belum tersedia di mesin TTS HP.", Toast.LENGTH_LONG).show()
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Tidak dapat mengatur suara: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
     }
 
     /**
@@ -308,7 +321,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 addBubble("JOKO-CHAN: $answer")
                 if (shouldSpeakAnswer && answer.isNotBlank()) runOnUiThread {
                     setCharacterState(CharacterState.SPEAKING)
-                    if (tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer") == TextToSpeech.ERROR) setCharacterState(CharacterState.IDLE)
+                    if (!ttsReady || activityDestroyed ||
+                        tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer") == TextToSpeech.ERROR
+                    ) {
+                        setCharacterState(CharacterState.IDLE)
+                        if (!ttsReady && !activityDestroyed) {
+                            Toast.makeText(this, "Mesin suara belum siap. Jawaban tetap tersedia dalam bentuk teks.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 } else {
                     setCharacterState(CharacterState.IDLE)
                 }
@@ -416,22 +436,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            tts.language = Locale("id", "ID")
-            applyVoice()
-            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) { }
-                override fun onDone(utteranceId: String?) { runOnUiThread { setCharacterState(CharacterState.IDLE) } }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { runOnUiThread { setCharacterState(CharacterState.IDLE) } }
-            })
+        runOnUiThread {
+            if (activityDestroyed) return@runOnUiThread
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
+                applyVoice()
+                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { }
+                    override fun onDone(utteranceId: String?) {
+                        runOnUiThread {
+                            if (!activityDestroyed) setCharacterState(CharacterState.IDLE)
+                        }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        runOnUiThread {
+                            if (!activityDestroyed) setCharacterState(CharacterState.IDLE)
+                        }
+                    }
+                })
+            } else {
+                ttsReady = false
+                Toast.makeText(this, "Mesin suara Android gagal dimulai. Chat teks tetap bisa digunakan.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
     override fun onDestroy() {
+        activityDestroyed = true
+        ttsReady = false
         mainCharacterRenderer?.dispose()
         mainCharacterRenderer = null
-        if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
+        if (::tts.isInitialized) {
+            try {
+                tts.stop()
+                tts.shutdown()
+            } catch (_: Exception) { }
+        }
         super.onDestroy()
     }
 }
