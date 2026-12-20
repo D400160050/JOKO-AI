@@ -42,17 +42,16 @@ jobs:
           test -f "$GITHUB_WORKSPACE/joko_blockout_preview0001.png"
           blender --background joko_chan_blockout.blend --python tools/blender/render_joko_turntable.py
 
-      - name: Upload blockout, QA report, and preview
-
+      - name: Upload visual QA only
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: joko-chan-blender-blockout
+          name: joko-chan-visual-qa
           path: |
-            joko_chan_blockout.blend
             joko_blockout_qa.txt
-            joko_blockout_preview*.png
-            joko_qa_*.png
+            joko_qa_front.png
+            joko_qa_threequarter.png
+            joko_qa_side.png
           if-no-files-found: warn
           retention-days: 1
           compression-level: 9
