@@ -78,6 +78,18 @@ for obj in bpy.context.scene.objects:
         stale_spine_group = obj.vertex_groups.get("spine")
         if expected_group is None:
             errors.append(f"{obj.name}: missing expected hand group {expected_bone}")
+        else:
+            wrong_hand_vertices = [
+                vertex.index for vertex in obj.data.vertices
+                if not any(
+                    assignment.group == expected_group.index and assignment.weight > 1e-6
+                    for assignment in vertex.groups
+                )
+            ]
+            if wrong_hand_vertices:
+                errors.append(
+                    f"{obj.name}: {len(wrong_hand_vertices)} vertices are not weighted to {expected_bone}"
+                )
         if stale_spine_group is not None and any(
             assignment.group == stale_spine_group.index and assignment.weight > 1e-6
             for vertex in obj.data.vertices for assignment in vertex.groups
