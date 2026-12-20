@@ -27,6 +27,7 @@ STEPS = [
     "refine_joko_crown_shell.py",
     "refine_joko_rear_bob.py",
     "refine_joko_proportions.py",
+    "refine_joko_face_framing.py",
     "build_joko_face_controls.py",
     "bind_joko_detail_pass.py",
     "skin_joko_hair_crown.py",
