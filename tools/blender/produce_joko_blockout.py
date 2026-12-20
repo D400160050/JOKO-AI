@@ -20,6 +20,7 @@ BLENDER_DIR = ROOT / "tools" / "blender"
 STEPS = [
     "build_joko_blockout.py",
     "refine_joko_head_mesh.py",
+    "refine_joko_torso_mesh.py",
     "add_joko_hair_bones.py",
     "bind_joko_blockout.py",
     "build_robot_cat_rig.py",
