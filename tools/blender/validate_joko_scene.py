@@ -34,7 +34,7 @@ crown = bpy.data.objects.get("Hair_Crown_Unifying_Shell")
 check(crown is not None and crown.type == "MESH", "open-front hair crown mesh exists")
 if crown and crown.type == "MESH":
     check(len(crown.data.vertices) >= 1000, "hair crown has a dense curved shell")
-    check(crown.get("hair_shell_design") == "OPEN FOREHEAD / LONGER REAR BOB BLOCKOUT",
+    check(crown.get("hair_shell_design") == "SCALP COVER / CONTINUOUS LONGER REAR BOB BLOCKOUT",
           "hair crown carries open-forehead design marker")
     check(any(m.type == "ARMATURE" for m in crown.modifiers),
           "hair crown remains attached to the character rig")
@@ -96,9 +96,9 @@ for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand", "Fringe_Fine_Strand"):
 # have visible bevel thickness, and exist on both sides of the face.
 for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand"):
     strands = [o for o in bpy.context.scene.objects if o.name.startswith(prefix)]
-    check(len(strands) == 2 and all(o.type == "CURVE" for o in strands),
+    check(len(strands) == 2 and all(o.type in ("CURVE", "MESH") for o in strands),
           prefix + " has paired curve geometry")
-    check(all(o.data.bevel_depth > 0 for o in strands),
+    check(all((o.data.bevel_depth > 0 if o.type == "CURVE" else any(m.type in ("SOLIDIFY", "BEVEL") for m in o.modifiers)) for o in strands),
           prefix + " has visible strand thickness")
 
 detail_names = ("Layered_Hair_Lock", "Jacket_Core", "Smile_Line", "RobotCat_Tail")
@@ -124,11 +124,13 @@ check("hair.L" in hair_bones and "hair.R" in hair_bones,
       "independent left/right hair bones exist")
 hair_locks = [
     o for o in bpy.context.scene.objects if o.type == "MESH"
-    and o.name.startswith("Layered_Hair_Lock")
+    and o.name.startswith(("Layered_Hair_Lock", "Long_Hair_Lock"))
     and any(m.type == "ARMATURE" and m.object == main for m in o.modifiers)
     and any(g.name in ("hair.L", "hair.R") for g in o.vertex_groups)
 ]
 check(len(hair_locks) >= 2, "side hair locks are weighted to independent hair bones")
+long_locks = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.name.startswith("Long_Hair_Lock") and any(m.type == "ARMATURE" and m.object == main for m in o.modifiers) and any(g.name in ("hair.L", "hair.R") for g in o.vertex_groups)]
+check(len(long_locks) >= 4, "four waist-length hair panels are bound to hair controls")
 
 check("JOKO_Hair_Sway" in get_action_names(main), "hair sway animation exists")
 warnings.append("Rigid per-part weights are blockout-only, not smooth production skinning.")
