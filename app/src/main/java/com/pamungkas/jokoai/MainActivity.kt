@@ -232,7 +232,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         !content.startsWith("Sebentar ya, aku sedang berpikir") &&
                         !content.contains("API key belum diisi") &&
                         !content.startsWith("Tidak dapat terhubung") &&
-                        !content.startsWith("Permintaan OpenAI gagal")
+                        !content.startsWith("Permintaan Gemini gagal")
                     ) {
                         messages.add(JSONObject().put("role", "assistant").put("content", content))
                     }
@@ -252,11 +252,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runOnUiThread { sendButton.isEnabled = false; speechButton.isEnabled = false }
         setCharacterState(CharacterState.THINKING)
         val conversationContext = recentConversationMessages(prompt)
+        val shouldSpeakAnswer = voiceOn
         addBubble("JOKO-CHAN: Sebentar ya, aku sedang berpikir...")
         thread(name = "joko-gemini-request") {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent").openConnection() as HttpURLConnection).apply {
+                connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20000
                     readTimeout = 45000
@@ -280,7 +281,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                 )
                 val body = JSONObject().put("contents", contents)
-                    .put("generationConfig", JSONObject().put("temperature", 0.7)).toString()
+                    .put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 512)).toString()
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -296,9 +297,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "Permintaan Gemini gagal ($code): $detail"
                 }
                 addBubble("JOKO-CHAN: $answer")
-                if (voiceOn && answer.isNotBlank()) runOnUiThread {
+                if (shouldSpeakAnswer && answer.isNotBlank()) runOnUiThread {
                     setCharacterState(CharacterState.SPEAKING)
-                    tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                    if (tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer") == TextToSpeech.ERROR) setCharacterState(CharacterState.IDLE)
                 } else {
                     setCharacterState(CharacterState.IDLE)
                 }
@@ -370,6 +371,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun setCharacterState(state: CharacterState) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            runOnUiThread { setCharacterState(state) }
+            return
+        }
         mainCharacterRenderer?.setState(state)
         if (!prefs.getBoolean("companion_enabled", false)) return
         val intent = Intent(this, CompanionService::class.java).apply {
