@@ -40,6 +40,7 @@ STEPS = [
     "refine_joko_surface_quality.py",
     "polish_joko_materials.py",
     "finalize_joko_face_cleanup.py",
+    "refine_joko_anime_eyes.py",
 ]
 
 def run_step(filename):
