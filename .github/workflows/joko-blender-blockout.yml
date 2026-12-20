@@ -54,4 +54,5 @@ jobs:
             joko_blockout_preview*.png
             joko_qa_*.png
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 1
+          compression-level: 9
