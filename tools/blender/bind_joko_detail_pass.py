@@ -67,6 +67,13 @@ for obj in list(bpy.context.scene.objects):
                 bone = "hair.R"
             else:
                 raise RuntimeError("Long hair lock has no explicit side in its name: " + n)
+        elif n.startswith("Face_Frame_Lock_"):
+            if "_L_" in n:
+                bone = "hair.L"
+            elif "_R_" in n:
+                bone = "hair.R"
+            else:
+                raise RuntimeError("Face-framing lock has no explicit side in its name: " + n)
         elif n.startswith(("Layered_Hair_Lock", "Bob_Face_Frame", "Bob_Outer_Strand", "Bob_Back_Layer", "Hair_Streak", "Hair_Bang_Lock")):
             bone = "hair.L" if obj.location.x < 0 else "hair.R"
         elif n.startswith(("Hair_", "Headphone_", "Nose_", "Smile_", "Cheek_", "Eye_Sparkle", "Fringe_")):
