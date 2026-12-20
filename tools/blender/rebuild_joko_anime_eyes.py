@@ -53,9 +53,11 @@ for side, suffix in ((-1, "L"), (1, "R")):
     eye_layer("Eye_Pupil" + (".001" if suffix == "R" else ""),
               (x, -0.696, 2.572), (0.050, 0.025, 0.092), dark)
     eye_layer("Eye_Glint" + (".001" if suffix == "R" else ""),
-              (x - 0.030, -0.719, 2.625), (0.025, 0.014, 0.033), white, False)
+              (x - 0.030, -0.719, 2.625), (0.025, 0.014, 0.033), white, True)
     eye_layer("Eye_Sparkle" + (".001" if suffix == "R" else ""),
               (x + 0.040, -0.720, 2.535), (0.014, 0.010, 0.020), cyan, False)
+    eye_layer("Eye_Secondary_Glint" + (".001" if suffix == "R" else ""),
+              (x + 0.058, -0.718, 2.605), (0.010, 0.008, 0.014), white, False)
 
 # Recreate clean upper lashes and brows with a little clearance from the eyes.
 lashmat = bpy.data.materials.get("JOKO Face Detail") or dark
