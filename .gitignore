@@ -1,0 +1,34 @@
+# Local machine configuration and environment secrets
+.env
+.env.*
+!.env.example
+*.local
+local.properties
+
+# Signing material and private credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+credentials.json
+secrets.json
+
+# IDE and build output
+.gradle/
+.idea/
+**/build/
+.DS_Store
+
+# Private Hai JOKO voice recordings and derived local datasets
+data/hai-joko/audio/
+data/hai-joko/private/
+data/hai-joko/processed/
+data/hai-joko/splits/
+hai-joko-dataset/
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.onnx

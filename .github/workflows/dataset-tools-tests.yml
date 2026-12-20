@@ -1,0 +1,26 @@
+name: Dataset tools tests
+
+on:
+  push:
+    branches:
+      - main
+      - feature/joko-3d-wake-word-foundation
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  python-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run dataset tooling unit tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v

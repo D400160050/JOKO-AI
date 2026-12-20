@@ -1,0 +1,60 @@
+name: JOKO-CHAN Blender blockout
+# Trigger validation after pipeline updates
+
+on:
+  push:
+    branches:
+      - feature/joko-3d-wake-word-foundation
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-validate-blockout:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender libegl1 libgl1 libxrender1 libxkbcommon0
+          blender --version
+
+      - name: Generate Blender blockout scene
+        run: blender --background --python tools/blender/produce_joko_blockout.py
+
+      - name: Validate generated scene
+        run: blender --background joko_chan_blockout.blend --python tools/blender/validate_joko_scene.py
+
+      - name: Audit character vertex weights
+        run: blender --background joko_chan_blockout.blend --python tools/blender/qa_joko_weights.py
+      - name: Run pose deformation sanity QA
+        run: blender --background joko_chan_blockout.blend --python tools/blender/qa_joko_deformation.py
+
+      - name: Render neutral blockout preview
+        run: |
+          blender --background joko_chan_blockout.blend \
+            --python-expr "import bpy; bpy.context.scene.render.filepath = '${GITHUB_WORKSPACE}' + '/joko_blockout_preview'; bpy.context.scene.render.image_settings.file_format = 'PNG'" \
+            --render-frame 1
+          test -f "$GITHUB_WORKSPACE/joko_blockout_preview0001.png"
+          blender --background joko_chan_blockout.blend --python tools/blender/render_joko_turntable.py
+
+      - name: Upload visual QA only
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: joko-chan-visual-qa
+          path: |
+            joko_blockout_qa.txt
+            joko_qa_front.png
+            joko_qa_threequarter.png
+            joko_qa_side.png
+          if-no-files-found: warn
+          retention-days: 1
+          compression-level: 9

@@ -12,6 +12,7 @@
         android:label="JOKO AI"
         android:usesCleartextTraffic="false"
         android:allowBackup="false">
+        <activity android:name=".DatasetCheckActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">

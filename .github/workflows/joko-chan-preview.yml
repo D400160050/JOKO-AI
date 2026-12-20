@@ -1,0 +1,51 @@
+name: JOKO-CHAN Blender QA Previews
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/joko-3d-wake-word-foundation
+    paths:
+      - "tools/blender/**"
+      - ".github/workflows/joko-chan-preview.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: joko-chan-qa-preview
+  cancel-in-progress: true
+
+jobs:
+  render-and-store-previews:
+    name: Build scene and publish compact JPG previews
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/joko-3d-wake-word-foundation
+          fetch-depth: 1
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender libegl1 libgl1 libxrender1 libxkbcommon0
+          blender --version
+
+      - name: Generate JOKO-CHAN blockout scene and structural QA
+        run: blender --background --python tools/blender/produce_joko_blockout.py
+
+      - name: Render front, three-quarter, and side JPG previews
+        run: blender --background --python tools/blender/render_joko_qa_previews.py
+
+      - name: Upload previews as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: joko-chan-qa-previews
+          path: |
+            qa-previews/front.jpg
+            qa-previews/three-quarter.jpg
+            qa-previews/side.jpg
+          if-no-files-found: error
+          retention-days: 7

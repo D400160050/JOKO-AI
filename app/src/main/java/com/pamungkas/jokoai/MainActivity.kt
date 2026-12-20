@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.View
 import android.widget.*
 import org.json.JSONArray
@@ -25,10 +26,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var sendButton: Button
     private lateinit var speechButton: Button
     private lateinit var tts: TextToSpeech
+    @Volatile private var ttsReady = false
+    @Volatile private var activityDestroyed = false
     private val prefs by lazy { getSharedPreferences("joko", MODE_PRIVATE) }
     private var voiceOn = true
     private var chatOn = true
     private var requestInProgress = false
+    private var mainCharacterRenderer: CharacterRenderer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,7 +42,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buildUi()
         requestNotificationPermissionIfNeeded()
         restoreHistory()
-        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. Masukkan API key OpenAI melalui Pengaturan untuk mulai ngobrol.")
+        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. Masukkan Gemini API key melalui Pengaturan untuk mulai ngobrol.")
     }
 
     private fun buildUi() {
@@ -61,6 +65,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             contentDescription = "Karakter JOKO-CHAN"
         }
         base.addView(character, LinearLayout.LayoutParams(-1, 0, 2f))
+        mainCharacterRenderer = ImageCharacterRenderer().also { it.attach(character) }
 
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val voiceButton = Button(this).apply {
@@ -101,6 +106,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         actions.addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(speechButton, LinearLayout.LayoutParams(0, -2, 1f))
         base.addView(actions)
+        base.addView(Button(this).apply { text = "Periksa Dataset Hai JOKO"; setOnClickListener { startActivity(Intent(this@MainActivity, DatasetCheckActivity::class.java)) } })
         base.addView(Button(this).apply { text = "Tampilkan JOKO mengambang"; setOnClickListener { startCompanion() } })
         base.addView(Button(this).apply {
             text = "Panduan POCO F7 / HyperOS"
@@ -140,15 +146,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun persistHistory() {
         val history = JSONArray()
-        for (i in 0 until chat.childCount) {
+        val firstIndex = (chat.childCount - 80).coerceAtLeast(0)
+        for (i in firstIndex until chat.childCount) {
             val line = (chat.getChildAt(i) as? TextView)?.text?.toString() ?: continue
             history.put(line)
         }
-        prefs.edit().putString("chat_history", history.toString()).apply()
+        SecureChatHistory.write(this, history.toString())
     }
 
     private fun restoreHistory() {
-        val raw = prefs.getString("chat_history", null) ?: return
+        val raw = SecureChatHistory.read(this) ?: return
         try {
             val history = JSONArray(raw)
             for (i in 0 until history.length()) {
@@ -159,18 +166,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 })
             }
         } catch (_: Exception) {
-            prefs.edit().remove("chat_history").apply()
+            SecureChatHistory.write(this, "")
         }
     }
 
     private fun settingsDialog() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 0) }
         val key = EditText(this).apply {
-            hint = "OpenAI API key"
+            hint = "Gemini API key"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(SecureApiKey.read(this@MainActivity))
         }
         box.addView(key)
+        box.addView(TextView(this).apply { text = "Gunakan Gemini API key dari Google AI Studio. Periksa batas kuota gratis yang berlaku pada akun dan model yang dipilih." })
+        box.addView(TextView(this).apply { text = "Simpan API key dengan aman. Jangan bagikan key kepada orang lain." })
         box.addView(TextView(this).apply { text = "Profil suara (mengikuti suara bahasa Indonesia yang tersedia di HP)" })
         val voices = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -178,7 +187,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setSelection(prefs.getInt("voice_profile", 0).coerceIn(0, 2))
         }
         box.addView(voices)
-        AlertDialog.Builder(this).setTitle("Pengaturan JOKO").setView(box)
+        AlertDialog.Builder(this).setTitle("Pengaturan JOKO • Gemini").setView(box)
             .setPositiveButton("Simpan") { _, _ ->
                 try {
                     SecureApiKey.write(this, key.text.toString().trim())
@@ -193,61 +202,144 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun applyVoice() {
-        if (!::tts.isInitialized) return
-        val profile = prefs.getInt("voice_profile", 0)
-        val available = tts.voices?.filter { it.locale.language == "id" } ?: emptyList()
-        val chosen = when (profile) {
-            0 -> available.firstOrNull { it.name.contains("female", true) || it.name.contains("woman", true) }
-            1 -> available.firstOrNull { it.name.contains("male", true) || it.name.contains("man", true) }
-            else -> null
-        } ?: available.firstOrNull()
-        if (chosen != null) tts.voice = chosen else tts.language = Locale("id", "ID")
+        if (!::tts.isInitialized || !ttsReady) return
+        try {
+            val available = tts.voices?.filter { it.locale.language == "id" }.orEmpty()
+            val profile = prefs.getInt("voice_profile", 0)
+            val chosen = when (profile) {
+                0 -> available.firstOrNull { it.name.contains("female", true) || it.name.contains("woman", true) }
+                1 -> available.firstOrNull { it.name.contains("male", true) || it.name.contains("man", true) }
+                else -> null
+            } ?: available.firstOrNull()
+            if (chosen != null) {
+                tts.voice = chosen
+            } else {
+                val result = tts.setLanguage(Locale("id", "ID"))
+                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    Toast.makeText(this, "Suara bahasa Indonesia belum tersedia di mesin TTS HP.", Toast.LENGTH_LONG).show()
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Tidak dapat mengatur suara: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /**
+     * Reuses recent chat turns as context. The current prompt is appended separately.
+     */
+    private fun recentConversationMessages(currentPrompt: String): List<JSONObject> {
+        val messages = mutableListOf<JSONObject>()
+        val entries = (0 until chat.childCount).mapNotNull { index ->
+            (chat.getChildAt(index) as? TextView)?.text?.toString()
+        }
+        entries.forEach { line ->
+            when {
+                line.startsWith("Kamu: ") -> {
+                    val content = line.removePrefix("Kamu: ").trim()
+                    if (content.isNotBlank() && content != currentPrompt) {
+                        messages.add(JSONObject().put("role", "user").put("content", content))
+                    }
+                }
+                line.startsWith("JOKO-CHAN: ") -> {
+                    val content = line.removePrefix("JOKO-CHAN: ").trim()
+                    if (content.isNotBlank() &&
+                        !content.startsWith("Sebentar ya, aku sedang berpikir") &&
+                        !content.contains("API key belum diisi") &&
+                        !content.startsWith("Tidak dapat terhubung") &&
+                        !content.startsWith("Permintaan Gemini gagal")
+                    ) {
+                        messages.add(JSONObject().put("role", "assistant").put("content", content))
+                    }
+                }
+            }
+        }
+        return messages.takeLast(12)
     }
 
     private fun askAI(prompt: String) {
         val key = try { SecureApiKey.read(this) } catch (_: Exception) { "" }
         if (key.isBlank()) {
-            addBubble("JOKO-CHAN: API key belum diisi. Buka Pengaturan untuk mengaturnya.")
+            addBubble("JOKO-CHAN: Gemini API key belum diisi. Buka Pengaturan untuk mengaturnya.")
             return
         }
         requestInProgress = true
         runOnUiThread { sendButton.isEnabled = false; speechButton.isEnabled = false }
+        setCharacterState(CharacterState.THINKING)
+        val conversationContext = recentConversationMessages(prompt)
+        val shouldSpeakAnswer = voiceOn
         addBubble("JOKO-CHAN: Sebentar ya, aku sedang berpikir...")
-        thread(name = "joko-openai-request") {
+        thread(name = "joko-gemini-request") {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL("https://api.openai.com/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+                connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20000
                     readTimeout = 45000
-                    setRequestProperty("Authorization", "Bearer $key")
+                    setRequestProperty("x-goog-api-key", key)
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     doOutput = true
                 }
-                val messages = JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", "Kamu adalah JOKO, asisten pribadi ramah yang berbicara bahasa Indonesia. Jawab ringkas, jelas, dan membantu."))
-                    .put(JSONObject().put("role", "user").put("content", prompt))
-                val body = JSONObject().put("model", "gpt-4o-mini").put("messages", messages)
-                    .put("temperature", 0.7).toString()
+                val contents = JSONArray()
+                contents.put(
+                    JSONObject().put("role", "user").put(
+                        "parts", JSONArray().put(
+                            JSONObject().put("text",
+                                "Kamu adalah JOKO, asisten pribadi ramah yang berbicara bahasa Indonesia. Jawab jelas, relevan, dan sesuai konteks percakapan. Jangan mengaku memiliki kemampuan atau akses yang tidak tersedia.\n\n" +
+                                    conversationContext.joinToString("\n") { item ->
+                                        val role = if (item.optString("role") == "assistant") "JOKO" else "Pengguna"
+                                        "$role: ${item.optString("content")}"
+                                    } +
+                                    "\nPengguna: $prompt"
+                            )
+                        )
+                    )
+                )
+                val body = JSONObject().put("contents", contents)
+                    .put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 512)).toString()
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val json = JSONObject(response.ifBlank { "{}" })
                 val answer = if (code in 200..299) {
-                    json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
+                    json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+                        ?.let { parts -> (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text") }.filter { it.isNotBlank() }.joinToString("\n") }
                         ?.takeIf { it.isNotBlank() } ?: "Maaf, jawaban AI kosong. Coba lagi."
                 } else {
                     val detail = json.optJSONObject("error")?.optString("message")
                         ?.takeIf { it.isNotBlank() } ?: "HTTP $code"
-                    "Permintaan AI gagal ($code): $detail"
+                    val guidance = when (code) {
+                        400 -> "Format permintaan ditolak. Coba pesan yang lebih sederhana."
+                        401, 403 -> "Periksa API key dan izin proyek Google AI Studio."
+                        404 -> "Model tidak tersedia untuk proyek ini."
+                        429 -> "Kuota atau batas permintaan Free Tier tercapai. Tunggu kuota tersedia lagi."
+                        in 500..599 -> "Layanan Google sedang bermasalah. Coba lagi nanti."
+                        else -> "Periksa pengaturan API dan koneksi internet."
+                    }
+                    "Gemini gagal ($code). $guidance Detail: $detail"
                 }
                 addBubble("JOKO-CHAN: $answer")
-                if (voiceOn && answer.isNotBlank()) runOnUiThread {
-                    tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                if (shouldSpeakAnswer && answer.isNotBlank()) runOnUiThread {
+                    setCharacterState(CharacterState.SPEAKING)
+                    if (!ttsReady || activityDestroyed ||
+                        tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer") == TextToSpeech.ERROR
+                    ) {
+                        setCharacterState(CharacterState.IDLE)
+                        if (!ttsReady && !activityDestroyed) {
+                            Toast.makeText(this, "Mesin suara belum siap. Jawaban tetap tersedia dalam bentuk teks.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } else {
+                    setCharacterState(CharacterState.IDLE)
                 }
             } catch (e: Exception) {
-                addBubble("JOKO-CHAN: Tidak dapat terhubung. Periksa internet dan konfigurasi API. (${e.localizedMessage ?: "kesalahan tidak diketahui"})")
+                setCharacterState(CharacterState.IDLE)
+                val reason = when (e) {
+                    is java.net.SocketTimeoutException -> "Waktu koneksi habis. Coba lagi."
+                    is java.net.UnknownHostException -> "Internet atau DNS tidak tersedia."
+                    else -> e.localizedMessage ?: "kesalahan tidak diketahui"
+                }
+                addBubble("JOKO-CHAN: Tidak dapat menghubungi Gemini. $reason")
             } finally {
                 connection?.disconnect()
                 requestInProgress = false
@@ -258,6 +350,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startSpeech() {
         if (!voiceOn) { addBubble("Aktifkan Voice terlebih dahulu."); return }
+        setCharacterState(CharacterState.LISTENING)
         try {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -266,6 +359,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             startActivityForResult(intent, 77)
         } catch (_: Exception) {
+            setCharacterState(CharacterState.IDLE)
             addBubble("Fitur pengenalan suara tidak tersedia di perangkat ini.")
         }
     }
@@ -273,9 +367,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 77 && resultCode == RESULT_OK) {
-            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) { addBubble("Kamu: $spoken"); askAI(spoken) }
+        if (requestCode == 77) {
+            if (resultCode == RESULT_OK) {
+                val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) { addBubble("Kamu: $spoken"); askAI(spoken) }
+                else setCharacterState(CharacterState.IDLE)
+            } else {
+                setCharacterState(CharacterState.IDLE)
+            }
         }
     }
 
@@ -305,6 +404,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun setCharacterState(state: CharacterState) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            runOnUiThread { setCharacterState(state) }
+            return
+        }
+        mainCharacterRenderer?.setState(state)
+        if (!prefs.getBoolean("companion_enabled", false)) return
+        val intent = Intent(this, CompanionService::class.java).apply {
+            action = CompanionService.ACTION_SET_STATE
+            putExtra(CompanionService.EXTRA_STATE, state.name)
+        }
+        try { startService(intent) } catch (_: Exception) { }
+    }
+
     private fun startCompanion() {
         if (!Settings.canDrawOverlays(this)) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -312,6 +425,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         try {
+            prefs.edit().putBoolean("companion_enabled", true).apply()
             val serviceIntent = Intent(this, CompanionService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
             else startService(serviceIntent)
@@ -322,14 +436,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            tts.language = Locale("id", "ID")
-            applyVoice()
+        runOnUiThread {
+            if (activityDestroyed) return@runOnUiThread
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
+                applyVoice()
+                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { }
+                    override fun onDone(utteranceId: String?) {
+                        runOnUiThread {
+                            if (!activityDestroyed) setCharacterState(CharacterState.IDLE)
+                        }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        runOnUiThread {
+                            if (!activityDestroyed) setCharacterState(CharacterState.IDLE)
+                        }
+                    }
+                })
+            } else {
+                ttsReady = false
+                Toast.makeText(this, "Mesin suara Android gagal dimulai. Chat teks tetap bisa digunakan.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
     override fun onDestroy() {
-        if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
+        activityDestroyed = true
+        ttsReady = false
+        mainCharacterRenderer?.dispose()
+        mainCharacterRenderer = null
+        if (::tts.isInitialized) {
+            try {
+                tts.stop()
+                tts.shutdown()
+            } catch (_: Exception) { }
+        }
         super.onDestroy()
     }
 }

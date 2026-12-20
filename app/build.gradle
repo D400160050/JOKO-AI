@@ -22,3 +22,8 @@ android {
         jvmTarget = '17'
     }
 }
+
+dependencies {
+    // On-device inference runtime. The custom Hai JOKO ONNX classifier is not bundled yet.
+    implementation 'com.github.msnilsen:openwakeword-android:0.1.0'
+}
