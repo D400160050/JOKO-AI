@@ -166,7 +166,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 })
             }
         } catch (_: Exception) {
-            prefs.edit().remove("chat_history").apply()
+            SecureChatHistory.write(this, "")
         }
     }
 
