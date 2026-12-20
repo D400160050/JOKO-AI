@@ -134,10 +134,14 @@ for prefix in ("Bob_Face_Frame", "Bob_Outer_Strand"):
     check(all(has_visible_thickness(o) for o in strands),
           prefix + " has visible strand thickness");
 
-detail_names = ("Hair_Back_Panel_", "Jacket_Core", "Smile_Line", "RobotCat_Tail")
+detail_names = ("Hair_Back_Panel_", "Jacket_Core", "Mouth_Control", "RobotCat_Tail")
 for prefix in detail_names:
     check(any(o.name.startswith(prefix) for o in bpy.context.scene.objects),
           "visual detail exists: " + prefix)
+check(not any(o.name == "Smile_Line" for o in bpy.context.scene.objects),
+      "duplicate decorative Smile_Line removed")
+check(mouth is not None and mouth.get("mouth_design") == "THIN_CURVED_ANIME_RIBBON",
+      "mouth uses thin curved anime ribbon geometry")
 
 detail_main = [
     o for o in bpy.context.scene.objects if o.type == "MESH"
