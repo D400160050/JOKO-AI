@@ -104,7 +104,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         actions.addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(speechButton, LinearLayout.LayoutParams(0, -2, 1f))
         base.addView(actions)
-        base.addView(Button(this).apply { text = "Periksa Dataset Hai JOKO"; setOnClickListener { startActivity(Intent(this@MainActivity, DatasetCheckActivity::class.java)) } })\n        base.addView(Button(this).apply { text = "Tampilkan JOKO mengambang"; setOnClickListener { startCompanion() } })
+        base.addView(Button(this).apply { text = "Periksa Dataset Hai JOKO"; setOnClickListener { startActivity(Intent(this@MainActivity, DatasetCheckActivity::class.java)) } })
+        base.addView(Button(this).apply { text = "Tampilkan JOKO mengambang"; setOnClickListener { startCompanion() } })
         base.addView(Button(this).apply {
             text = "Panduan POCO F7 / HyperOS"
             setOnClickListener { pocoF7Guide() }
