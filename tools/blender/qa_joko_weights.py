@@ -90,6 +90,40 @@ for obj in bpy.context.scene.objects:
                     f"{obj.name}: {len(wrong_hair_vertices)} vertices are not weighted to {expected_bone}"
                 )
 
+    # Long hair ribbons are named with an explicit side. Their mesh origins
+    # are at zero, so checking obj.location.x would misclassify both sides.
+    if obj.name.startswith("Long_Hair_Lock"):
+        if "_L_" in obj.name:
+            expected_bone = "hair.L"
+        elif "_R_" in obj.name:
+            expected_bone = "hair.R"
+        else:
+            errors.append(f"{obj.name}: missing explicit L/R side marker")
+            expected_bone = None
+        if expected_bone:
+            expected_group = obj.vertex_groups.get(expected_bone)
+            if expected_group is None:
+                errors.append(f"{obj.name}: missing expected hair group {expected_bone}")
+            else:
+                missing_side_weights = [
+                    vertex.index for vertex in obj.data.vertices
+                    if not any(
+                        assignment.group == expected_group.index and assignment.weight > 1e-6
+                        for assignment in vertex.groups
+                    )
+                ]
+                if missing_side_weights:
+                    errors.append(
+                        f"{obj.name}: {len(missing_side_weights)} vertices are not weighted to {expected_bone}"
+                    )
+            opposite_bone = "hair.R" if expected_bone == "hair.L" else "hair.L"
+            opposite_group = obj.vertex_groups.get(opposite_bone)
+            if opposite_group is not None and any(
+                assignment.group == opposite_group.index and assignment.weight > 1e-6
+                for vertex in obj.data.vertices for assignment in vertex.groups
+            ):
+                errors.append(f"{obj.name}: contains weights from opposite hair control {opposite_bone}")
+
     # Hand meshes must follow their corresponding arm, not the torso.
     if obj.name.startswith("Hand"):
         expected_bone = "upper_arm.L" if obj.location.x < 0 else "upper_arm.R"
