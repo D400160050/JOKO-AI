@@ -124,6 +124,39 @@ for obj in bpy.context.scene.objects:
             ):
                 errors.append(f"{obj.name}: contains weights from opposite hair control {opposite_bone}")
 
+    # New face-framing ribbons must remain on their own side hair control.
+    if obj.name.startswith("Face_Frame_Lock_"):
+        if "_L_" in obj.name:
+            expected_bone = "hair.L"
+        elif "_R_" in obj.name:
+            expected_bone = "hair.R"
+        else:
+            errors.append(f"{obj.name}: missing explicit L/R side marker")
+            expected_bone = None
+        if expected_bone:
+            expected_group = obj.vertex_groups.get(expected_bone)
+            if expected_group is None:
+                errors.append(f"{obj.name}: missing expected side group {expected_bone}")
+            else:
+                missing_vertices = [
+                    vertex.index for vertex in obj.data.vertices
+                    if not any(
+                        assignment.group == expected_group.index and assignment.weight > 1e-6
+                        for assignment in vertex.groups
+                    )
+                ]
+                if missing_vertices:
+                    errors.append(
+                        f"{obj.name}: {len(missing_vertices)} vertices are not weighted to {expected_bone}"
+                    )
+            opposite_bone = "hair.R" if expected_bone == "hair.L" else "hair.L"
+            opposite_group = obj.vertex_groups.get(opposite_bone)
+            if opposite_group is not None and any(
+                assignment.group == opposite_group.index and assignment.weight > 1e-6
+                for vertex in obj.data.vertices for assignment in vertex.groups
+            ):
+                errors.append(f"{obj.name}: contains opposite-side weights from {opposite_bone}")
+
     # Hand meshes must follow their corresponding arm, not the torso.
     if obj.name.startswith("Hand"):
         expected_bone = "upper_arm.L" if obj.location.x < 0 else "upper_arm.R"
