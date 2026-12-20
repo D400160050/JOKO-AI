@@ -1,12 +1,8 @@
 name: Android debug APK
 
+# APK builds stay manual until explicitly requested.
 on:
-  push:
-    branches:
-      - feature/joko-3d-wake-word-foundation
-  pull_request:
-    branches:
-      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
