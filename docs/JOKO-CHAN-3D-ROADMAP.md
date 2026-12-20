@@ -32,3 +32,19 @@ The pipeline currently generates a stylized chibi character scaffold, a separate
 6. Android runtime loads and displays the GLB on the target device without missing materials or broken animations.
 
 Do not mark this asset final or remove the export guard until all gates are satisfied.
+
+
+## Latest CI verification (2026-12-20)
+
+- Commit tested: `05e47449274aef608b05cdb3a3ce4431a38c4430`.
+- Blender generation, structural validation, weight audit, deformation sanity QA, and all three preview renders completed successfully in GitHub Actions.
+- The three preview images were generated (front, three-quarter, and side), but GitHub rejected the artifact upload because the Actions storage quota was full. The workflow log reports that storage usage is recalculated every 6-12 hours.
+- Therefore the preview has **not** been visually inspected against the approved reference yet. A green render step is not visual sign-off.
+- The GLB export guard remains in place. Do not export or mark the character production-ready until smooth skinning, visual review, animation review, GLB re-import, and Poco F7 runtime testing are complete.
+
+## Next production actions
+
+1. Retrieve the QA preview after Actions artifact storage becomes available, then compare front/side/three-quarter views with the approved reference.
+2. Correct visible silhouette, hair, face, headphone, outfit, and robot-cat differences based on that review.
+3. Replace rigid per-part blockout weights with smooth production skinning and inspect each required animation.
+4. Export and validate real GLB assets only after the preceding review gates pass.
