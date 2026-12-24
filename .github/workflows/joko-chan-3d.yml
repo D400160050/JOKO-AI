@@ -1,0 +1,53 @@
+name: Build JOKO-CHAN 3D Blockout
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/3d/**"
+      - ".github/workflows/joko-chan-3d.yml"
+permissions:
+  contents: read
+  actions: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Blender 4.2.3
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          mkdir -p "$HOME/blender"
+          tar -xf /tmp/blender.tar.xz -C "$HOME/blender" --strip-components=1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libice6 libegl1
+      - name: Generate GLB, BLEND and preview
+        env:
+          OUT_DIR: out
+        run: |
+          set -o pipefail
+          "$HOME/blender/blender" -b --factory-startup --python-exit-code 1 --python tools/3d/generate_joko_chan.py 2>&1 | tee build.log
+          test -s out/joko-chan-blockout.glb
+          test -s out/joko-chan-blockout.blend
+          test -s out/joko-chan-preview.png
+          test -s out/joko-chan-validation.json
+          python3 - <<'PY'
+          import json
+          with open("out/joko-chan-validation.json", encoding="utf-8") as f:
+              report = json.load(f)
+          assert report["status"] == "blockout_generated", report
+          assert not report["missing_required_bones"], report
+          assert report["triangle_count_estimate"] > 0, report
+          print("JOKO QA PASS:", report["triangle_count_estimate"], "estimated triangles")
+          PY
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: joko-chan-3d-blockout
+          path: |
+            out/*
+            build.log
+          if-no-files-found: warn
+          retention-days: 30
