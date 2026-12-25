@@ -57,7 +57,7 @@ def ensure_review_scene(meshes):
     center = (lo + hi) * 0.5
     size = max((hi - lo).length, 1.0)
 
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    # Support both Blender 3.x (Ubuntu package) and Blender 4.x render engines.\n    engines = {item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}\n    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
     scene.render.resolution_x = 1000
     scene.render.resolution_y = 1000
     scene.render.resolution_percentage = 100
