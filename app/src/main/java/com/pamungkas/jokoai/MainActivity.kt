@@ -183,7 +183,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     1 -> bootstrapOwner()
                     2 -> inviteSharedUser()
                     3 -> acceptInviteDialog()
-                    4 -> registerThisDevice()\n                    5 -> verifyThisDevice()\n                    6 -> manageDevices()\n                    7 -> AccountAuth.signOut(this) {
+                    4 -> registerThisDevice()
+                    5 -> verifyThisDevice()
+                    6 -> manageDevices()
+                    7 -> AccountAuth.signOut(this) {
                         Toast.makeText(this, "Akun Google sudah keluar dari JOKO AI.", Toast.LENGTH_SHORT).show()
                     }
                 }
