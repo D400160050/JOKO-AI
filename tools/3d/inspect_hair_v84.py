@@ -69,6 +69,61 @@ def main():
                    "skin_weights_modified": False, "materials_modified": False,
                    "rig_modified": False, "animations_modified": False},
     }
+
+    # Render head-only inspection views so silhouette decisions are based on visible geometry.
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in {x.identifier for x in scene.render.bl_rna.properties["engine"].enum_items} else "BLENDER_EEVEE"
+    scene.render.resolution_x = 1200
+    scene.render.resolution_y = 1200
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.film_transparent = False
+    scene.world = scene.world or bpy.data.worlds.new("JOKO_V84_HeadReview_World")
+    scene.world.color = (0.018, 0.012, 0.04)
+    review = bpy.data.collections.new("V84_HEAD_REVIEW_ONLY")
+    scene.collection.children.link(review)
+    target = Vector((0.0, 0.0, 1.78))
+    views = [
+        ("front", Vector((0.0, -2.8, 0.08))),
+        ("oblique_left", Vector((-1.9, -2.3, 0.08))),
+        ("oblique_right", Vector((1.9, -2.3, 0.08))),
+        ("side", Vector((2.8, 0.0, 0.08))),
+        ("back", Vector((0.0, 2.8, 0.08))),
+    ]
+    cameras = {}
+    for label, direction in views:
+        data = bpy.data.cameras.new("V84_HEAD_" + label.upper())
+        data.type = "ORTHO"
+        data.ortho_scale = 1.05
+        cam = bpy.data.objects.new("V84_HEAD_" + label.upper(), data)
+        review.objects.link(cam)
+        cam.location = target + direction
+        cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+        cameras[label] = cam
+    for name, loc, energy, size in [
+        ("V84_Head_Key", (1.2, -1.8, 2.8), 700, 2.0),
+        ("V84_Head_Fill", (-1.8, -1.0, 1.7), 450, 2.2),
+        ("V84_Head_Rim", (0.0, 1.8, 2.6), 850, 1.8),
+    ]:
+        data = bpy.data.lights.new(name, "AREA")
+        data.energy = energy
+        data.shape = "DISK"
+        data.size = size
+        light = bpy.data.objects.new(name, data)
+        review.objects.link(light)
+        light.location = loc
+        light.rotation_euler = (target - light.location).to_track_quat("-Z", "Y").to_euler()
+    renders = {}
+    for label, cam in cameras.items():
+        scene.camera = cam
+        path = os.path.splitext(out)[0] + "_head_" + label + ".png"
+        scene.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        if not os.path.isfile(path) or os.path.getsize(path) < 1000:
+            raise RuntimeError("Missing head inspection render: " + path)
+        renders[label] = os.path.basename(path)
+        print("V84_HEAD_RENDER_" + label.upper() + "=" + path)
+    result["head_inspection_renders"] = renders
     with open(out, "w", encoding="utf-8") as f: json.dump(result, f, indent=2)
     print("V84_DIAGNOSTIC=%s" % out)
     print("meshes=%d hair_meshes=%d actions=%d" % (len(meshes), len(hair), len(actions)))
