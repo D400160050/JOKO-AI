@@ -29,5 +29,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Persistent on-screen companion character requested by the user" />
         </service>
+        <activity android:name=".Joko3DPreviewActivity" android:exported="false" android:screenOrientation="unspecified" />
     </application>
 </manifest>

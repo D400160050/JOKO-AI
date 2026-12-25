@@ -43,3 +43,18 @@ The inspected generic chibi generator is a starting point only: its base charact
 
 ## Status
 Specification committed on a feature branch. No GLB/BLEND has been generated or validated yet.
+
+
+## Android Filament preview integration
+
+The branch `feature/android-filament-v82-preview` adds a separate native preview screen:
+
+- `Joko3DPreviewActivity.kt` uses Filament's Android `ModelViewer` utility to render GLB files.
+- The model can be bundled at `app/src/main/assets/models/joko-chan-v82-face-frame-hugging.glb`, or selected using the Android document picker.
+- A selected GLB is copied to app-private storage and reused on later launches.
+- The preview exposes the animation clips present in the GLB and supports touch-based camera orbit.
+- `MainActivity` contains a button to open the 3D preview. The existing 2D image remains the fallback, and the floating `CompanionService` is still 2D.
+
+**Asset status:** the v82 GLB is not currently committed in this repository branch. Until it is added to the bundled asset path, select the v82 GLB from device storage using the preview screen.
+
+**Validation status:** source and Gradle wiring are committed. The Android CI build is the next compile gate. CPU skinning validation of the GLB does not replace an on-device Filament test.

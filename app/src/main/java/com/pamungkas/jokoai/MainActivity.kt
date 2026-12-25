@@ -9,14 +9,17 @@ import android.os.Build
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
+import android.util.Log
 import android.view.View
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var chat: LinearLayout
@@ -30,6 +33,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var chatOn = true
     private var requestInProgress = false
 
+    private data class TtsVoiceOption(val voice: Voice?, val label: String)
+
+    companion object {
+        private const val SAMBANOVA_MODEL = "gpt-oss-120b"
+        private const val MAX_OUTPUT_TOKENS = 768
+        private const val TAG = "JokoSambaNovaAI"
+    }
+
+    private lateinit var aiStatusLabel: TextView
+    private val aiExecutor = Executors.newSingleThreadExecutor()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         initializeApp()
@@ -42,7 +56,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buildUi()
         requestNotificationPermissionIfNeeded()
         restoreHistory()
-        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. Masukkan API key OpenAI melalui Pengaturan untuk mulai ngobrol.")
+        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO-CHAN. Atur SambaNova API Key di Pengaturan untuk mulai ngobrol online.")
+        setAiStatus(if (SambaNovaSecretStore(this).hasToken()) "SambaNova AI siap • Free tier" else "AI online belum diatur • buka Pengaturan")
     }
 
     private fun buildUi() {
@@ -91,6 +106,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(Button(this).apply { text = "Akun Google"; setOnClickListener { accountDialog() } }, LinearLayout.LayoutParams(0, -2, 1f))
         base.addView(controls)
 
+        aiStatusLabel = TextView(this).apply {
+            text = "SambaNova Cloud • online"
+            textSize = 12f
+            setTextColor(0xFFBDA8FF.toInt())
+            setPadding(4, 8, 4, 2)
+        }
+        base.addView(aiStatusLabel, LinearLayout.LayoutParams(-1, -2))
+
         chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         chatScroll = ScrollView(this).apply { addView(chat) }
         base.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -106,6 +129,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         actions.addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(speechButton, LinearLayout.LayoutParams(0, -2, 1f))
         base.addView(actions)
+        base.addView(Button(this).apply {
+            text = "Pratinjau JOKO-CHAN 3D"
+            setOnClickListener { startActivity(Intent(this@MainActivity, Joko3DPreviewActivity::class.java)) }
+        })
         base.addView(Button(this).apply { text = "Tampilkan JOKO mengambang"; setOnClickListener { startCompanion() } })
         base.addView(Button(this).apply {
             text = "Panduan POCO F7 / HyperOS"
@@ -450,95 +477,337 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun settingsDialog() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 0) }
-        val key = EditText(this).apply {
-            hint = "OpenAI API key"
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 8, 20, 0)
+        }
+
+        box.addView(TextView(this).apply {
+            text = "SambaNova Cloud • gpt-oss-120b\nFree tier tanpa metode pembayaran: maksimal 20 permintaan dan 200.000 token per hari per model. Model berstatus Preview untuk uji coba."
+            textSize = 13f
+            setPadding(0, 4, 0, 12)
+        })
+
+        box.addView(Button(this).apply {
+            text = "Buka Dashboard SambaNova"
+            setOnClickListener {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://cloud.sambanova.ai/")))
+            }
+        })
+
+        val apiTokenInput = EditText(this).apply {
+            hint = "Tempel SambaNova API Key"
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(SecureApiKey.read(this@MainActivity))
         }
-        box.addView(key)
-        box.addView(TextView(this).apply { text = "Profil suara (mengikuti suara bahasa Indonesia yang tersedia di HP)" })
-        val voices = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Suara perempuan", "Suara laki-laki", "Suara sistem"))
-            setSelection(prefs.getInt("voice_profile", 0).coerceIn(0, 2))
+        box.addView(apiTokenInput)
+
+        box.addView(TextView(this).apply {
+            text = if (SambaNovaSecretStore(this@MainActivity).hasToken()) {
+                "API Key sudah tersimpan terenkripsi. Kosongkan kolom untuk mempertahankan key lama."
+            } else {
+                "Key disimpan terenkripsi memakai Android Keystore. Jangan masukkan key ke GitHub atau bagikan ke siapa pun."
+            }
+            textSize = 12f
+            setPadding(0, 6, 0, 6)
+        })
+
+        box.addView(Button(this).apply {
+            text = "Hapus API Key"
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Hapus API Key?")
+                    .setMessage("Key SambaNova yang tersimpan akan dihapus dari perangkat.")
+                    .setPositiveButton("Hapus") { _, _ ->
+                        SambaNovaSecretStore(this@MainActivity).clear()
+                        setAiStatus("API Key belum diatur")
+                        Toast.makeText(this@MainActivity, "API Key SambaNova dihapus.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Batal", null)
+                    .show()
+            }
+        })
+
+        box.addView(TextView(this).apply {
+            text = "Pilih suara yang tersedia pada mesin TTS perangkat:"
+            textSize = 13f
+            setPadding(0, 4, 0, 6)
+        })
+
+        val allVoices = if (::tts.isInitialized) tts.voices?.toList().orEmpty() else emptyList()
+        val indonesianVoices = allVoices.filter { it.locale.language == "id" }
+        val voicesToShow = (indonesianVoices.ifEmpty { allVoices }).sortedWith(
+            compareBy<Voice>(
+                { if (isLikelyFemaleVoice(it)) 0 else 1 },
+                { it.locale.toLanguageTag() },
+                { it.name }
+            )
+        )
+        val options = mutableListOf(TtsVoiceOption(null, "Otomatis • Bahasa Indonesia"))
+        voicesToShow.forEach { voice -> options.add(TtsVoiceOption(voice, describeVoice(voice))) }
+
+        val voiceSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                options.map { it.label }
+            )
+            val savedName = prefs.getString("tts_voice_name", null)
+            val savedIndex = options.indexOfFirst { it.voice?.name == savedName }
+            setSelection(if (savedIndex >= 0) savedIndex else 0)
         }
-        box.addView(voices)
-        AlertDialog.Builder(this).setTitle("Pengaturan JOKO").setView(box)
-            .setPositiveButton("Simpan") { _, _ ->
-                try {
-                    SecureApiKey.write(this, key.text.toString().trim())
-                } catch (e: Exception) {
-                    Toast.makeText(this, "Gagal menyimpan API key secara aman: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
+        box.addView(voiceSpinner)
+
+        box.addView(TextView(this).apply {
+            text = if (voicesToShow.isEmpty()) {
+                "Mesin TTS belum melaporkan voice yang tersedia. Periksa pengaturan Text-to-Speech Android."
+            } else {
+                "Pilihan suara berasal dari voice yang sudah terpasang di HP. Paket suara anime F1–F5 belum dimasukkan ke APK ini."
+            }
+            textSize = 12f
+            setPadding(0, 6, 0, 6)
+        })
+
+        box.addView(Button(this).apply {
+            text = "Coba suara yang dipilih"
+            setOnClickListener {
+                if (!::tts.isInitialized) {
+                    Toast.makeText(this@MainActivity, "Mesin suara belum siap.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
                 }
-                prefs.edit().putInt("voice_profile", voices.selectedItemPosition).apply()
-                applyVoice()
-                Toast.makeText(this, "Pengaturan disimpan di perangkat ini.", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("Batal", null).show()
+                try {
+                    tts.stop()
+                    val option = options.getOrNull(voiceSpinner.selectedItemPosition)
+                    if (option?.voice != null) tts.voice = option.voice
+                    else tts.language = Locale("id", "ID")
+                    tts.speak(
+                        "Halo! Aku JOKO-CHAN. Senang bisa berbicara denganmu.",
+                        TextToSpeech.QUEUE_FLUSH,
+                        null,
+                        "joko-voice-preview"
+                    )
+                } catch (error: Exception) {
+                    Toast.makeText(this@MainActivity, "Voice tidak bisa diputar: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                }
+            }
+        })
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Pengaturan JOKO")
+            .setView(box)
+            .setPositiveButton("Simpan pengaturan", null)
+            .setNegativeButton("Tutup", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val newToken = apiTokenInput.text.toString().trim()
+                val hasSavedToken = SambaNovaSecretStore(this).hasToken()
+                if (newToken.isBlank() && !hasSavedToken) {
+                    apiTokenInput.error = "Masukkan API Key SambaNova."
+                    return@setOnClickListener
+                }
+                try {
+                    if (newToken.isNotBlank()) SambaNovaSecretStore(this).saveToken(newToken)
+                    val selectedVoice = options.getOrNull(voiceSpinner.selectedItemPosition)?.voice
+                    prefs.edit().apply {
+                        if (selectedVoice == null) remove("tts_voice_name")
+                        else putString("tts_voice_name", selectedVoice.name)
+                        apply()
+                    }
+                    applyVoice()
+                    setAiStatus("SambaNova API Key tersimpan • siap digunakan")
+                    Toast.makeText(this, "Pengaturan AI dan suara disimpan.", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Gagal menyimpan API Key dengan aman. Coba lagi.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun isLikelyFemaleVoice(voice: Voice): Boolean {
+        val name = voice.name.lowercase(Locale.ROOT)
+        return name.contains("female") || name.contains("woman") || name.contains("feminine")
+    }
+
+    private fun describeVoice(voice: Voice): String {
+        val name = voice.name.lowercase(Locale.ROOT)
+        val genderLabel = when {
+            isLikelyFemaleVoice(voice) -> "perempuan"
+            name.contains("male") || name.contains("man") || name.contains("masculine") -> "laki-laki"
+            else -> "gender tidak ditandai"
+        }
+        return "${voice.locale.toLanguageTag()} • $genderLabel • ${voice.name}"
     }
 
     private fun applyVoice() {
         if (!::tts.isInitialized) return
-        val profile = prefs.getInt("voice_profile", 0)
-        val available = tts.voices?.filter { it.locale.language == "id" } ?: emptyList()
-        val chosen = when (profile) {
-            0 -> available.firstOrNull { it.name.contains("female", true) || it.name.contains("woman", true) }
-            1 -> available.firstOrNull { it.name.contains("male", true) || it.name.contains("man", true) }
-            else -> null
-        } ?: available.firstOrNull()
-        if (chosen != null) tts.voice = chosen else tts.language = Locale("id", "ID")
-    }
-
-    private fun askAI(prompt: String) {
-        val key = try { SecureApiKey.read(this) } catch (_: Exception) { "" }
-        if (key.isBlank()) {
-            addBubble("JOKO-CHAN: API key belum diisi. Buka Pengaturan untuk mengaturnya.")
+        val available = tts.voices.orEmpty()
+        val savedName = prefs.getString("tts_voice_name", null)
+        val savedVoice = available.firstOrNull { it.name == savedName }
+        if (savedVoice != null) {
+            tts.voice = savedVoice
             return
         }
-        requestInProgress = true
-        runOnUiThread { sendButton.isEnabled = false; speechButton.isEnabled = false }
-        addBubble("JOKO-CHAN: Sebentar ya, aku sedang berpikir...")
-        thread(name = "joko-openai-request") {
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL("https://api.openai.com/v1/chat/completions").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 20000
-                    readTimeout = 45000
-                    setRequestProperty("Authorization", "Bearer $key")
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    doOutput = true
+
+        // Only auto-select a clearly labelled Indonesian female voice.
+        // Never silently replace the requested female profile with an arbitrary voice.
+        val femaleIndonesian = available.firstOrNull {
+            it.locale.language == "id" && isLikelyFemaleVoice(it)
+        }
+        if (femaleIndonesian != null) {
+            tts.voice = femaleIndonesian
+        } else {
+            tts.language = Locale("id", "ID")
+        }
+    }
+
+
+    private fun askAI(prompt: String) {
+        if (requestInProgress) return
+        val token = SambaNovaSecretStore(this).readToken()
+        if (token.isNullOrBlank()) {
+            setAiStatus("SambaNova API Key belum diatur")
+            addBubble("JOKO-CHAN: Masukkan SambaNova API Key di Pengaturan untuk memakai chat online.")
+            settingsDialog()
+            return
+        }
+
+        val messages = JSONArray()
+        messages.put(
+            JSONObject().put("role", "system").put(
+                "content",
+                "Kamu adalah JOKO-CHAN, asisten AI pribadi yang ramah, ceria, dan cermat. " +
+                    "Gunakan bahasa Indonesia secara natural kecuali pengguna meminta bahasa lain. " +
+                    "Jawab langsung, jelas, terstruktur, dan sesuai konteks. Jangan mengarang fakta; jika tidak tahu, katakan tidak tahu. " +
+                    "Jika pertanyaan membutuhkan informasi terbaru dan kamu tidak memiliki akses web, jelaskan keterbatasan tersebut. " +
+                    "Jangan memberi panduan untuk tindakan berbahaya atau melanggar hukum."
+            )
+        )
+
+        val context = mutableListOf<JSONObject>()
+        for (i in 0 until chat.childCount) {
+            val line = (chat.getChildAt(i) as? TextView)?.text?.toString()?.trim().orEmpty()
+            when {
+                line.startsWith("Kamu:") -> {
+                    val content = line.removePrefix("Kamu:").trim()
+                    if (content.isNotBlank()) context.add(JSONObject().put("role", "user").put("content", content))
                 }
-                val messages = JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", "Kamu adalah JOKO, asisten pribadi ramah yang berbicara bahasa Indonesia. Jawab ringkas, jelas, dan membantu."))
-                    .put(JSONObject().put("role", "user").put("content", prompt))
-                val body = JSONObject().put("model", "gpt-4o-mini").put("messages", messages)
-                    .put("temperature", 0.7).toString()
-                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                val code = connection.responseCode
-                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val json = JSONObject(response.ifBlank { "{}" })
-                val answer = if (code in 200..299) {
-                    json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
-                        ?.takeIf { it.isNotBlank() } ?: "Maaf, jawaban AI kosong. Coba lagi."
-                } else {
-                    val detail = json.optJSONObject("error")?.optString("message")
-                        ?.takeIf { it.isNotBlank() } ?: "HTTP $code"
-                    "Permintaan AI gagal ($code): $detail"
+                line.startsWith("JOKO-CHAN:") -> {
+                    val content = line.removePrefix("JOKO-CHAN:").trim()
+                    if (content.isNotBlank() &&
+                        !content.contains("API Key belum") &&
+                        !content.contains("belum diatur") &&
+                        !content.contains("gagal")
+                    ) context.add(JSONObject().put("role", "assistant").put("content", content))
                 }
-                addBubble("JOKO-CHAN: $answer")
-                if (voiceOn && answer.isNotBlank()) runOnUiThread {
-                    tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
-                }
-            } catch (e: Exception) {
-                addBubble("JOKO-CHAN: Tidak dapat terhubung. Periksa internet dan konfigurasi API. (${e.localizedMessage ?: "kesalahan tidak diketahui"})")
-            } finally {
-                connection?.disconnect()
-                requestInProgress = false
-                runOnUiThread { sendButton.isEnabled = true; speechButton.isEnabled = true }
             }
+        }
+        val recent = context.takeLast(12).toMutableList()
+        val last = recent.lastOrNull()
+        if (last?.optString("role") != "user" || last.optString("content") != prompt) {
+            recent.add(JSONObject().put("role", "user").put("content", prompt))
+        }
+        recent.forEach { messages.put(it) }
+
+        requestInProgress = true
+        setAiUiBusy(true)
+        setAiStatus("Menghubungkan ke SambaNova Cloud...")
+        aiExecutor.execute {
+            var answer: String? = null
+            var failure: String? = null
+            try {
+                answer = callSambaNovaChat(token, messages)
+            } catch (error: Exception) {
+                Log.e(TAG, "SambaNova chat request failed", error)
+                failure = error.message ?: "Kesalahan jaringan tidak diketahui."
+            }
+            runOnUiThread {
+                requestInProgress = false
+                setAiUiBusy(false)
+                if (!answer.isNullOrBlank()) {
+                    setAiStatus("Online • SambaNova gpt-oss-120b • Free tier")
+                    addBubble("JOKO-CHAN: $answer")
+                    if (voiceOn && !isFinishing && ::tts.isInitialized) {
+                        try {
+                            tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                        } catch (error: Exception) {
+                            Log.w(TAG, "TTS playback failed", error)
+                        }
+                    }
+                } else {
+                    setAiStatus("SambaNova belum dapat dijangkau")
+                    addBubble("JOKO-CHAN: " + (failure ?: "Permintaan gagal. Coba lagi."))
+                }
+            }
+        }
+    }
+
+    private fun callSambaNovaChat(token: String, messages: JSONArray): String {
+        val connection = (URL("https://api.sambanova.ai/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 30000
+            readTimeout = 90000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val body = JSONObject()
+                .put("model", SAMBANOVA_MODEL)
+                .put("messages", messages)
+                .put("temperature", 0.7)
+                .put("max_tokens", MAX_OUTPUT_TOKENS)
+                .put("stream", false)
+                .toString()
+
+            connection.outputStream.use { output ->
+                output.write(body.toByteArray(Charsets.UTF_8))
+            }
+            val statusCode = connection.responseCode
+            val responseText = (if (statusCode in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val root = try { JSONObject(responseText) } catch (_: Exception) { JSONObject() }
+
+            if (statusCode !in 200..299) {
+                val detail = root.optJSONObject("error")?.optString("message")
+                    ?: root.optJSONArray("errors")?.optJSONObject(0)?.optString("message")
+                    ?: "HTTP $statusCode"
+                when (statusCode) {
+                    401 -> throw IOException("API Key SambaNova tidak valid. Periksa kembali key di Pengaturan.")
+                    402 -> throw IOException("SambaNova meminta metode pembayaran atau kredit. Free tier tidak tersedia untuk akun ini.")
+                    403 -> throw IOException("Akses ditolak oleh SambaNova: $detail")
+                    429 -> throw IOException("Batas Free tier tercapai. Model ini dibatasi hingga 20 permintaan per hari; coba lagi setelah kuota reset.")
+                    else -> throw IOException("SambaNova mengembalikan $detail")
+                }
+            }
+
+            val content = root.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optJSONObject("message")
+                ?.optString("content")
+                .orEmpty()
+                .trim()
+            if (content.isBlank()) {
+                throw IOException("Respons AI kosong. Coba kirim pesan lagi.")
+            }
+            return content
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun setAiUiBusy(busy: Boolean) {
+        if (::sendButton.isInitialized) sendButton.isEnabled = !busy
+        if (::speechButton.isInitialized) speechButton.isEnabled = !busy
+    }
+
+    private fun setAiStatus(message: String) {
+        runOnUiThread {
+            if (::aiStatusLabel.isInitialized && !isFinishing) aiStatusLabel.text = message
         }
     }
 
@@ -629,6 +898,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
+        aiExecutor.shutdownNow()
         super.onDestroy()
     }
 }
