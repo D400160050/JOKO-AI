@@ -36,7 +36,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private data class TtsVoiceOption(val voice: Voice?, val label: String)
 
     companion object {
-        private const val SAMBANOVA_MODEL = "gemini-3.5-flash-lite"
+        private const val GEMINI_MODEL = "gemini-3.5-flash-lite"
         private const val MAX_OUTPUT_TOKENS = 768
         private const val TAG = "JokoGeminiAI"
     }
@@ -732,7 +732,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 requestInProgress = false
                 setAiUiBusy(false)
                 if (!answer.isNullOrBlank()) {
-                    setAiStatus("Online • Gemini gemini-3.5-flash-lite")
+                    setAiStatus("Online • Gemini $GEMINI_MODEL")
                     addBubble("JOKO-CHAN: $answer")
                     if (voiceOn && !isFinishing && ::tts.isInitialized) {
                         try {
@@ -750,7 +750,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun callGeminiChat(token: String, contents: JSONArray, systemText: String): String {
-        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse"
+        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:streamGenerateContent?alt=sse"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 30000
