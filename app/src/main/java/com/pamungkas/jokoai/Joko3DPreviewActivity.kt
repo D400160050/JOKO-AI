@@ -76,7 +76,6 @@ class Joko3DPreviewActivity : Activity() {
             if (isFinishing || isDestroyed || modelViewer != null) return@post
             try {
                 modelViewer = ModelViewer(surfaceView).also { viewer ->
-                    viewer.autoPlayAnimations = false
                     viewer.scene.skybox = Skybox.Builder()
                         .color(0.018f, 0.010f, 0.038f, 1.0f)
                         .build(viewer.engine)
@@ -285,7 +284,6 @@ class Joko3DPreviewActivity : Activity() {
             directBuffer.flip()
             viewer.loadModelGlb(directBuffer)
             viewer.transformToUnitCube()
-            viewer.autoPlayAnimations = false
             selectedAnimationIndex = 0
             animationStartNanos = 0L
             updateAnimationChoices(viewer)
