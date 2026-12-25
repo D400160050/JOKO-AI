@@ -20,6 +20,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * Standalone Filament preview for the JOKO-CHAN GLB.
@@ -275,7 +276,10 @@ class Joko3DPreviewActivity : Activity() {
     private fun displayModel(bytes: ByteArray, displayName: String) {
         try {
             val viewer = modelViewer ?: throw IllegalStateException("Renderer belum siap.")
-            viewer.loadModelGlb(ByteBuffer.wrap(bytes))
+            val directBuffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
+            directBuffer.put(bytes)
+            directBuffer.flip()
+            viewer.loadModelGlb(directBuffer)
             viewer.transformToUnitCube()
             viewer.autoPlayAnimations = false
             selectedAnimationIndex = 0
