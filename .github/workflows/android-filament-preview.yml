@@ -12,6 +12,10 @@ on:
       - ".github/workflows/android-filament-preview.yml"
   workflow_dispatch:
 
+concurrency:
+  group: android-filament-preview-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
