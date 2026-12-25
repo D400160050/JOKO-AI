@@ -1,0 +1,60 @@
+name: Prepare JOKO-CHAN v83 Blender Source
+on:
+  workflow_dispatch:
+    inputs:
+      source_glb:
+        description: "Repository path to the validated v82 GLB"
+        required: true
+        default: "assets/source/joko-chan-v82.glb"
+        type: string
+permissions:
+  contents: read
+  actions: write
+jobs:
+  prepare-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate v82 source
+        env:
+          SOURCE_GLB: ${{ inputs.source_glb }}
+        run: |
+          set -euo pipefail
+          test -f "$SOURCE_GLB"
+          python3 - "$SOURCE_GLB" <<'PY'
+          import os, struct, sys
+          p=sys.argv[1]
+          with open(p,'rb') as f:
+              h=f.read(12)
+          assert h[:4] == b'glTF', 'Not a GLB file'
+          version, length = struct.unpack('<II', h[4:])
+          assert version == 2, f'Expected GLB v2, got {version}'
+          assert length == os.path.getsize(p), 'GLB length header mismatch'
+          print('GLB v2 source OK:', p, length, 'bytes')
+          PY
+      - name: Install Blender 4.2.3
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          mkdir -p "$HOME/blender"
+          tar -xf /tmp/blender.tar.xz -C "$HOME/blender" --strip-components=1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libice6 libegl1
+      - name: Import validated v82 and save editable Blender source
+        env:
+          SOURCE_GLB: ${{ inputs.source_glb }}
+        run: |
+          set -o pipefail
+          mkdir -p out
+          "$HOME/blender/blender" -b --factory-startup --python-exit-code 1 --python tools/3d/import_v82_for_v83.py -- --glb "$SOURCE_GLB" --out out/joko-chan-v82-editable.blend 2>&1 | tee out/blender-import.log
+          test -s out/joko-chan-v82-editable.blend
+          test -s out/joko-chan-v82-editable_review.png
+      - name: Upload editable Blender source and review render
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: joko-chan-v83-editable-source
+          path: out/*
+          if-no-files-found: warn
+          retention-days: 30
