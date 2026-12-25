@@ -18,6 +18,7 @@ import android.widget.TextView
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.Skybox
 import com.google.android.filament.utils.ModelViewer
+import com.google.android.filament.utils.Manipulator
 import com.google.android.filament.utils.Utils
 import java.io.File
 import java.io.FileOutputStream
@@ -110,7 +111,21 @@ class Joko3DPreviewActivity : Activity() {
         surfaceView.post {
             if (isFinishing || isDestroyed || modelViewer != null) return@post
             try {
-                val viewer = ModelViewer(surfaceView)
+                // JOKO-CHAN v82 is authored Z-up and faces toward -Y.
+                // ModelViewer's default camera is Y-up and starts from +Z,
+                // which points down onto this model instead of looking at its face.
+                val frontCamera = Manipulator.Builder()
+                    .targetPosition(0.0f, 0.0f, -4.0f)
+                    .upVector(0.0f, 0.0f, 1.0f)
+                    .orbitHomePosition(0.0f, -3.6f, -4.0f)
+                    .viewport(
+                        surfaceView.width.coerceAtLeast(1),
+                        surfaceView.height.coerceAtLeast(1)
+                    )
+                    .fovDegrees(38.0f)
+                    .build(Manipulator.Mode.ORBIT)
+
+                val viewer = ModelViewer(surfaceView, manipulator = frontCamera)
                 modelViewer = viewer
 
                 // A flat skybox only colors the background. Add low-level diffuse
@@ -334,7 +349,7 @@ class Joko3DPreviewActivity : Activity() {
             currentModelName = displayName
             updateAnimationChoices(viewer)
             loading = false
-            showStatus("Model terbaca; menyiapkan mesh dan render...")
+            showStatus("Model terbaca • kamera depan Z-up • menyiapkan render...")
             Log.i(TAG, "GLB passed header check and was submitted to Filament: $displayName, ${bytes.size} bytes")
         } catch (error: Throwable) {
             loading = false
