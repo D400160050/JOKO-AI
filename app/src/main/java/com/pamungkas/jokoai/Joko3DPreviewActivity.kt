@@ -111,13 +111,15 @@ class Joko3DPreviewActivity : Activity() {
         surfaceView.post {
             if (isFinishing || isDestroyed || modelViewer != null) return@post
             try {
-                // JOKO-CHAN v82 is authored Z-up and faces toward -Y.
-                // ModelViewer's default camera is Y-up and starts from +Z,
-                // which points down onto this model instead of looking at its face.
+                // JOKO-CHAN's local geometry uses Z-up / front=-Y, but its
+                // JOKO_Root node rotates -90 degrees around X. After that node
+                // transform the assembled character is Y-up / front=+Z.
+                // ModelViewer.transformToUnitCube() centers the asset at (0,0,-4),
+                // so use Filament's standard front camera looking from +Z.
                 val frontCamera = Manipulator.Builder()
                     .targetPosition(0.0f, 0.0f, -4.0f)
-                    .upVector(0.0f, 0.0f, 1.0f)
-                    .orbitHomePosition(0.0f, -3.6f, -4.0f)
+                    .upVector(0.0f, 1.0f, 0.0f)
+                    .orbitHomePosition(0.0f, 0.0f, 1.0f)
                     .viewport(
                         surfaceView.width.coerceAtLeast(1),
                         surfaceView.height.coerceAtLeast(1)
@@ -349,7 +351,7 @@ class Joko3DPreviewActivity : Activity() {
             currentModelName = displayName
             updateAnimationChoices(viewer)
             loading = false
-            showStatus("Model terbaca • kamera depan Z-up • menyiapkan render...")
+            showStatus("Model terbaca • kamera depan +Z / Y-up • menyiapkan render...")
             Log.i(TAG, "GLB passed header check and was submitted to Filament: $displayName, ${bytes.size} bytes")
         } catch (error: Throwable) {
             loading = false
