@@ -1,0 +1,59 @@
+name: JOKO-CHAN v84 Hair Topology Diagnostic
+on:
+  push:
+    branches:
+      - feature/gemini-3.5-flash-lite-filament
+    paths:
+      - "tools/3d/inspect_hair_v84.py"
+      - ".github/workflows/joko-chan-v84-diagnostic.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate source GLB
+        run: |
+          python3 - <<'PY'
+          import os, struct
+          p="assets/source/joko-chan-v82.glb"
+          assert os.path.isfile(p), p
+          with open(p,"rb") as f: h=f.read(12)
+          assert h[:4] == b'glTF'
+          version, length = struct.unpack('<II', h[4:])
+          assert version == 2 and length == os.path.getsize(p)
+          print("v82 GLB validated:", length, "bytes")
+          PY
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-numpy libegl1
+          blender --background --factory-startup --python-expr "import bpy; print('BLENDER_VERSION=' + bpy.app.version_string)"
+      - name: Inspect hair meshes without modifying source
+        run: |
+          mkdir -p out
+          blender -b --factory-startup --python-exit-code 1 --python tools/3d/inspect_hair_v84.py -- --glb assets/source/joko-chan-v82.glb --out out/joko-chan-v84-hair-inventory.json 2>&1 | tee out/v84-diagnostic.log
+          test -s out/joko-chan-v84-hair-inventory.json
+      - name: Validate diagnostic safety
+        run: |
+          python3 - <<'PY'
+          import json
+          d=json.load(open("out/joko-chan-v84-hair-inventory.json", encoding="utf-8"))
+          assert d["status"] == "diagnostic_complete"
+          assert d["hair_mesh_count"] >= 100
+          assert all(v is False for v in d["safety"].values())
+          assert d["candidate_groups"]["front_bangs"]
+          assert d["candidate_groups"]["face_frame"]
+          assert d["candidate_groups"]["back_layers"]
+          print("V84 diagnostic PASS")
+          for k,v in d["candidate_groups"].items(): print(k, len(v))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: joko-chan-v84-hair-topology-diagnostic
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
