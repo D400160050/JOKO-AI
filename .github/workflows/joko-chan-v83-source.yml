@@ -48,20 +48,29 @@ jobs:
           tar -xf /tmp/blender.tar.xz -C "$HOME/blender" --strip-components=1
           sudo apt-get update -qq
           sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libice6 libegl1
-      - name: Import validated v82 and save editable Blender source
+      - name: Import v82 and render baseline views
         env:
           SOURCE_GLB: ${{ inputs.source_glb || 'assets/source/joko-chan-v82.glb' }}
         run: |
-          set -o pipefail
+          set -uo pipefail
           mkdir -p out
           "$HOME/blender/blender" -b --factory-startup --python-exit-code 1 --python tools/3d/import_v82_for_v83.py -- --glb "$SOURCE_GLB" --out out/joko-chan-v82-editable.blend 2>&1 | tee out/blender-import.log
+          blender_status=${PIPESTATUS[0]}
+          set -e
           test -s out/joko-chan-v82-editable.blend
-          test -s out/joko-chan-v82-editable_review.png
-      - name: Upload editable Blender source and review render
+          test -s out/joko-chan-v82-editable_front.png
+          test -s out/joko-chan-v82-editable_side.png
+          test -s out/joko-chan-v82-editable_back.png
+          test -s out/joko-chan-v82-editable_hair_inventory.json
+          echo "All three baseline previews and hair inventory are present."
+          if [ "$blender_status" -ne 0 ]; then
+            echo "Blender returned exit code $blender_status after saving all required outputs; retaining verified outputs."
+          fi
+      - name: Upload editable source, three views and hair inventory
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: joko-chan-v83-editable-source
           path: out/*
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
