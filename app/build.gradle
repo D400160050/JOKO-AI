@@ -28,3 +28,8 @@ dependencies {
     implementation 'com.google.android.gms:play-services-auth:21.3.0'
     implementation 'com.google.firebase:firebase-functions'
 }
+
+// Filament runtime for local GLB preview (kept in a separate screen from the 2D fallback).
+dependencies {
+    implementation 'com.google.android.filament:filament-utils-android:1.71.3'
+}
