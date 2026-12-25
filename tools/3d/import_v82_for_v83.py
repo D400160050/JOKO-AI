@@ -1,6 +1,6 @@
-"""Create an editable Blender baseline from the validated JOKO-CHAN v82 GLB.
+"""Create an editable Blender baseline and three orthographic-style review views from JOKO-CHAN v82.
 
-This import-only stage does not alter geometry, skin weights, materials, rigs, or clips.
+Import-only: does not alter geometry, skin weights, materials, rigs, or animation clips.
 """
 import argparse
 import os
@@ -54,13 +54,32 @@ def main():
     review = bpy.data.collections.new("V83_REVIEW_ONLY")
     bpy.context.scene.collection.children.link(review)
 
-    cam_data = bpy.data.cameras.new("JOKO_V83_Review_Camera")
-    cam = bpy.data.objects.new("JOKO_V83_Review_Camera", cam_data)
-    review.objects.link(cam)
-    cam.location = center + Vector((size * 0.12, -size * 2.2, size * 0.10))
-    aim(cam, center)
-    cam.data.lens = 55
-    bpy.context.scene.camera = cam
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.resolution_x = 1200
+    scene.render.resolution_y = 1200
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.film_transparent = False
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("JOKO_V83_Review_World")
+    scene.world.color = (0.025, 0.018, 0.055)
+
+    camera_specs = [
+        ("FRONT", Vector((0.0, -2.35, 0.08))),
+        ("SIDE", Vector((2.35, 0.0, 0.08))),
+        ("BACK", Vector((0.0, 2.35, 0.08))),
+    ]
+    cameras = {}
+    for label, direction in camera_specs:
+        data = bpy.data.cameras.new("JOKO_V82_" + label + "_Camera")
+        data.type = "ORTHO"
+        data.ortho_scale = size * 1.12
+        cam = bpy.data.objects.new("JOKO_V82_" + label + "_Camera", data)
+        review.objects.link(cam)
+        cam.location = center + direction * size
+        aim(cam, center)
+        cameras[label] = cam
 
     for name, offset, energy, radius in [
         ("Key_Light", Vector((1.4, -1.5, 1.8)), 1100, size * 0.9),
@@ -76,18 +95,6 @@ def main():
         obj.location = center + offset * size
         aim(obj, center)
 
-    scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
-    scene.render.resolution_x = 1200
-    scene.render.resolution_y = 1200
-    scene.render.resolution_percentage = 100
-    scene.render.image_settings.file_format = "PNG"
-    scene.render.filepath = os.path.splitext(out)[0] + "_review.png"
-    scene.render.film_transparent = False
-    if scene.world is None:
-        scene.world = bpy.data.worlds.new("JOKO_V83_Review_World")
-    scene.world.color = (0.025, 0.018, 0.055)
-
     action_frames = []
     for action in bpy.data.actions:
         if action.frame_range:
@@ -100,16 +107,23 @@ def main():
     scene["joko_source_asset"] = os.path.basename(glb)
     scene["joko_source_revision"] = "v82-face-frame-hugging"
     scene["joko_v83_geometry_modified"] = False
-    scene["joko_v83_next_step"] = "Review hair silhouette and refine fringe/side/back flow while preserving skinning and clips"
+    scene["joko_v83_next_step"] = "Compare front, side, and back hair silhouette before any geometry refinement"
 
+    base = os.path.splitext(out)[0]
+    for label, cam in cameras.items():
+        scene.camera = cam
+        scene.render.filepath = base + "_" + label.lower() + ".png"
+        bpy.ops.render.render(write_still=True)
+        if not os.path.isfile(scene.render.filepath) or os.path.getsize(scene.render.filepath) == 0:
+            raise RuntimeError("Missing review render: " + scene.render.filepath)
+        print("JOKO_V82_" + label + "_PREVIEW=" + scene.render.filepath)
+
+    scene.camera = cameras["FRONT"]
+    scene.render.filepath = base + "_front.png"
     bpy.ops.wm.save_as_mainfile(filepath=out)
-    bpy.ops.render.render(write_still=True)
-    if not os.path.isfile(scene.render.filepath) or os.path.getsize(scene.render.filepath) == 0:
-        raise RuntimeError("Review render was not written")
     print("JOKO_V82_EDITABLE_BASELINE_SAVED")
     print("meshes=%d armatures=%d actions=%d" % (len(meshes), len(armatures), len(bpy.data.actions)))
     print("blend=%s" % out)
-    print("review_render=%s" % scene.render.filepath)
 
 if __name__ == "__main__":
     main()
