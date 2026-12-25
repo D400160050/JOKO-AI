@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.SurfaceView
@@ -13,7 +15,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
+import com.google.android.filament.IndirectLight
 import com.google.android.filament.Skybox
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
@@ -26,12 +28,13 @@ import java.nio.ByteOrder
 /**
  * Standalone Filament preview for the JOKO-CHAN GLB.
  *
- * The model can be bundled at assets/models/<MODEL_FILE_NAME> or selected with
- * the Android document picker. A selected file is copied into app-private storage.
+ * ModelViewer owns the SurfaceView lifecycle and destroys itself when that
+ * SurfaceView detaches. Do not call destroy() a second time from this Activity.
  */
 class Joko3DPreviewActivity : Activity() {
 
     companion object {
+        private const val TAG = "Joko3DPreview"
         private const val REQUEST_OPEN_GLB = 4120
         private const val MODEL_FILE_NAME = "joko-chan-v82-face-frame-hugging.glb"
         private const val BUNDLED_MODEL_PATH = "models/$MODEL_FILE_NAME"
@@ -53,6 +56,10 @@ class Joko3DPreviewActivity : Activity() {
     private var selectedAnimationIndex = 0
     private var animationStartNanos = 0L
     private var loading = false
+    private var firstFrameRendered = false
+    private var resourcesReady = false
+    private var currentModelName = ""
+    private var rendererWaitStartedAt = 0L
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -60,8 +67,35 @@ class Joko3DPreviewActivity : Activity() {
 
             val viewer = modelViewer
             if (viewer != null) {
-                applySelectedAnimation(viewer, frameTimeNanos)
-                viewer.render(frameTimeNanos)
+                try {
+                    applySelectedAnimation(viewer, frameTimeNanos)
+                    val rendered = viewer.render(frameTimeNanos)
+                    if (rendered && !firstFrameRendered) {
+                        firstFrameRendered = true
+                        Log.i(TAG, "First Filament frame rendered.")
+                        showStatus("Render aktif • memuat model...")
+                    }
+                    if (rendered && !resourcesReady && viewer.progress >= 1.0f) {
+                        resourcesReady = true
+                        Log.i(TAG, "Filament resources ready for $currentModelName.")
+                        showStatus("Model siap: $currentModelName")
+                    }
+                    if (!rendered && !firstFrameRendered &&
+                        SystemClock.uptimeMillis() - rendererWaitStartedAt > 6000L
+                    ) {
+                        showStatus("Menunggu Surface/GPU siap. Coba tutup layar ini lalu buka lagi.")
+                        rendererWaitStartedAt = SystemClock.uptimeMillis()
+                    }
+                } catch (error: Throwable) {
+                    Log.e(TAG, "Filament frame failed", error)
+                    frameLoopActive = false
+                    runOnUiThread {
+                        showStatus("Renderer berhenti: ${error.localizedMessage ?: error.javaClass.simpleName}")
+                        playButton.isEnabled = false
+                        animationSpinner.isEnabled = false
+                    }
+                    return
+                }
             }
             Choreographer.getInstance().postFrameCallback(this)
         }
@@ -70,19 +104,33 @@ class Joko3DPreviewActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
+        rendererWaitStartedAt = SystemClock.uptimeMillis()
 
-        // Wait until SurfaceView has a measured size before creating ModelViewer.
+        // The SurfaceView must have a measured size before ModelViewer is created.
         surfaceView.post {
             if (isFinishing || isDestroyed || modelViewer != null) return@post
             try {
-                modelViewer = ModelViewer(surfaceView).also { viewer ->
-                    viewer.scene.skybox = Skybox.Builder()
-                        .color(0.018f, 0.010f, 0.038f, 1.0f)
-                        .build(viewer.engine)
-                    surfaceView.setOnTouchListener(viewer)
-                }
+                val viewer = ModelViewer(surfaceView)
+                modelViewer = viewer
+
+                // A flat skybox only colors the background. Add low-level diffuse
+                // environment light as well so PBR materials are not left unlit.
+                viewer.scene.skybox = Skybox.Builder()
+                    .color(0.018f, 0.010f, 0.038f, 1.0f)
+                    .build(viewer.engine)
+                viewer.scene.indirectLight = IndirectLight.Builder()
+                    .irradiance(
+                        1,
+                        floatArrayOf(0.282095f * 0.72f, 0.282095f * 0.78f, 0.282095f * 0.96f)
+                    )
+                    .intensity(35_000.0f)
+                    .build(viewer.engine)
+
+                surfaceView.setOnTouchListener(viewer)
+                Log.i(TAG, "ModelViewer initialized; surface=${surfaceView.width}x${surfaceView.height}")
                 loadBundledOrSavedModel()
             } catch (error: Throwable) {
+                Log.e(TAG, "Filament initialization failed", error)
                 showStatus("Filament gagal diinisialisasi: ${error.localizedMessage ?: error.javaClass.simpleName}")
             }
         }
@@ -187,7 +235,7 @@ class Joko3DPreviewActivity : Activity() {
             }
             loadModelFile(savedModel)
         } catch (_: IOException) {
-            showStatus("Model v82 belum tersedia. Tekan 'Pilih GLB v82' untuk membuka file model dari perangkat.")
+            showStatus("Model v82 belum tersedia. Tekan 'Pilih GLB v82' untuk memilih file dari perangkat.")
         }
     }
 
@@ -237,15 +285,9 @@ class Joko3DPreviewActivity : Activity() {
                     }
                 } ?: throw IOException("File tidak dapat dibaca.")
 
-                if (!isGlbFile(temporary)) {
-                    throw IOException("File yang dipilih bukan GLB yang valid.")
-                }
-                if (destination.exists() && !destination.delete()) {
-                    throw IOException("Model lama tidak dapat diganti.")
-                }
-                if (!temporary.renameTo(destination)) {
-                    throw IOException("Model tidak dapat disimpan.")
-                }
+                if (!isGlbFile(temporary)) throw IOException("File yang dipilih bukan GLB yang valid.")
+                if (destination.exists() && !destination.delete()) throw IOException("Model lama tidak dapat diganti.")
+                if (!temporary.renameTo(destination)) throw IOException("Model tidak dapat disimpan.")
                 val bytes = destination.readBytes()
                 runOnUiThread { displayModel(bytes, destination.name) }
             } catch (error: Exception) {
@@ -261,7 +303,7 @@ class Joko3DPreviewActivity : Activity() {
     private fun loadModelFile(file: File) {
         if (loading) return
         loading = true
-        showStatus("Memuat ${file.name}...")
+        showStatus("Membaca ${file.name}...")
         Thread {
             try {
                 if (!isGlbFile(file)) throw IOException("Header GLB tidak valid.")
@@ -283,14 +325,20 @@ class Joko3DPreviewActivity : Activity() {
             directBuffer.put(bytes)
             directBuffer.flip()
             viewer.loadModelGlb(directBuffer)
+            if (viewer.asset == null) throw IOException("Filament tidak dapat membuat asset dari GLB.")
             viewer.transformToUnitCube()
             selectedAnimationIndex = 0
             animationStartNanos = 0L
+            firstFrameRendered = false
+            resourcesReady = false
+            currentModelName = displayName
             updateAnimationChoices(viewer)
             loading = false
-            showStatus("Model dimuat: $displayName")
+            showStatus("Model terbaca; menyiapkan mesh dan render...")
+            Log.i(TAG, "GLB passed header check and was submitted to Filament: $displayName, ${bytes.size} bytes")
         } catch (error: Throwable) {
             loading = false
+            Log.e(TAG, "GLB display failed", error)
             showStatus("Filament tidak dapat memuat model: ${error.localizedMessage ?: error.javaClass.simpleName}")
         }
     }
@@ -300,8 +348,7 @@ class Joko3DPreviewActivity : Activity() {
         val count = animator?.animationCount ?: 0
         val labels = if (count > 0 && animator != null) {
             (0 until count).map { index ->
-                animator.getAnimationName(index).takeIf { it.isNotBlank() }
-                    ?: "Animasi ${index + 1}"
+                animator.getAnimationName(index).takeIf { it.isNotBlank() } ?: "Animasi ${index + 1}"
             }
         } else {
             listOf("Model tidak memiliki animasi")
@@ -355,6 +402,8 @@ class Joko3DPreviewActivity : Activity() {
     override fun onResume() {
         super.onResume()
         frameLoopActive = true
+        rendererWaitStartedAt = SystemClock.uptimeMillis()
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
@@ -367,7 +416,8 @@ class Joko3DPreviewActivity : Activity() {
     override fun onDestroy() {
         frameLoopActive = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
-        modelViewer?.destroy()
+        // ModelViewer 1.71.3 registers a SurfaceView detach listener and calls
+        // destroy() itself. Calling destroy() here as well double-frees Filament.
         modelViewer = null
         super.onDestroy()
     }
