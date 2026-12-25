@@ -45,7 +45,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buildUi()
         requestNotificationPermissionIfNeeded()
         restoreHistory()
-        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. Masukkan API key OpenAI melalui Pengaturan untuk mulai ngobrol.")
+        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. Masukkan Gemini API key melalui Pengaturan untuk mulai ngobrol.")
     }
 
     private fun buildUi() {
@@ -462,7 +462,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(20, 8, 20, 0)
         }
         val key = EditText(this).apply {
-            hint = "OpenAI API key"
+            hint = "Gemini API key"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(SecureApiKey.read(this@MainActivity))
         }
@@ -587,50 +587,114 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun buildGeminiInput(prompt: String): String {
+        // Send a short local transcript for conversational continuity. The
+        // Interactions API request itself uses store=false, so this context is
+        // supplied by the app instead of being retained as a server session.
+        val recentMessages = (0 until chat.childCount).mapNotNull { index ->
+            (chat.getChildAt(index) as? TextView)?.text?.toString()?.trim()
+        }.filter { line ->
+            (line.startsWith("Kamu:") || line.startsWith("JOKO-CHAN:")) &&
+                !line.contains("Sebentar ya, aku sedang berpikir") &&
+                !line.contains("API key belum diisi")
+        }.takeLast(16)
+
+        val transcript = recentMessages.joinToString("\n")
+        return if (transcript.isBlank()) prompt else {
+            "Berikut percakapan terbaru sebagai konteks:\n$transcript\n\n" +
+                "Balas pesan pengguna yang paling terakhir. Jangan mengulang seluruh riwayat."
+        }
+    }
+
     private fun askAI(prompt: String) {
         val key = try { SecureApiKey.read(this) } catch (_: Exception) { "" }
         if (key.isBlank()) {
-            addBubble("JOKO-CHAN: API key belum diisi. Buka Pengaturan untuk mengaturnya.")
+            addBubble("JOKO-CHAN: Gemini API key belum diisi. Buka Pengaturan untuk menambahkannya.")
             return
         }
         requestInProgress = true
         runOnUiThread { sendButton.isEnabled = false; speechButton.isEnabled = false }
         addBubble("JOKO-CHAN: Sebentar ya, aku sedang berpikir...")
-        thread(name = "joko-openai-request") {
+        thread(name = "joko-gemini-request") {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL("https://api.openai.com/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+                connection = (URL("https://generativelanguage.googleapis.com/v1beta/interactions")
+                    .openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20000
-                    readTimeout = 45000
-                    setRequestProperty("Authorization", "Bearer $key")
+                    readTimeout = 60000
+                    setRequestProperty("x-goog-api-key", key)
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     doOutput = true
                 }
-                val messages = JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", "Kamu adalah JOKO, asisten pribadi ramah yang berbicara bahasa Indonesia. Jawab ringkas, jelas, dan membantu."))
-                    .put(JSONObject().put("role", "user").put("content", prompt))
-                val body = JSONObject().put("model", "gpt-4o-mini").put("messages", messages)
-                    .put("temperature", 0.7).toString()
-                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+
+                val body = JSONObject()
+                    .put("model", "gemini-3.8-flash")
+                    .put("store", false)
+                    .put(
+                        "system_instruction",
+                        "Kamu adalah JOKO-CHAN, asisten pribadi yang ramah, ceria, dan " +
+                            "berbicara dalam bahasa Indonesia. Jawab jelas, natural, dan membantu. " +
+                            "Jangan mengaku sebagai manusia."
+                    )
+                    .put("input", buildGeminiInput(prompt))
+                    .put("generation_config", JSONObject().put("temperature", 0.7))
+
+                connection.outputStream.use { output ->
+                    output.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
+
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val json = JSONObject(response.ifBlank { "{}" })
+
                 val answer = if (code in 200..299) {
-                    json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
-                        ?.takeIf { it.isNotBlank() } ?: "Maaf, jawaban AI kosong. Coba lagi."
+                    val textParts = StringBuilder()
+                    val steps = json.optJSONArray("steps")
+                    if (steps != null) {
+                        for (i in 0 until steps.length()) {
+                            val step = steps.optJSONObject(i) ?: continue
+                            if (step.optString("type") != "model_output") continue
+                            val blocks = step.optJSONArray("content") ?: continue
+                            for (j in 0 until blocks.length()) {
+                                val block = blocks.optJSONObject(j) ?: continue
+                                if (block.optString("type") == "text") {
+                                    val part = block.optString("text")
+                                    if (part.isNotBlank()) {
+                                        if (textParts.isNotEmpty()) textParts.append("\n")
+                                        textParts.append(part)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    textParts.toString().ifBlank {
+                        json.optString("output_text").takeIf { it.isNotBlank() }
+                            ?: "Maaf, Gemini belum memberikan jawaban. Coba lagi."
+                    }
                 } else {
                     val detail = json.optJSONObject("error")?.optString("message")
                         ?.takeIf { it.isNotBlank() } ?: "HTTP $code"
-                    "Permintaan AI gagal ($code): $detail"
+                    when (code) {
+                        400 -> "Permintaan Gemini tidak valid: $detail"
+                        401, 403 -> "Gemini menolak API key atau aksesnya. Periksa key di Pengaturan: $detail"
+                        404 -> "Model Gemini tidak ditemukan atau belum tersedia untuk project ini: $detail"
+                        429 -> "Kuota gratis Gemini sedang habis atau mencapai batas. Coba lagi setelah kuota pulih. $detail"
+                        503 -> "Layanan Gemini sedang sibuk. Coba beberapa saat lagi. $detail"
+                        else -> "Permintaan Gemini gagal ($code): $detail"
+                    }
                 }
+
                 addBubble("JOKO-CHAN: $answer")
                 if (voiceOn && answer.isNotBlank()) runOnUiThread {
                     tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
                 }
             } catch (e: Exception) {
-                addBubble("JOKO-CHAN: Tidak dapat terhubung. Periksa internet dan konfigurasi API. (${e.localizedMessage ?: "kesalahan tidak diketahui"})")
+                addBubble(
+                    "JOKO-CHAN: Tidak dapat terhubung ke Gemini. Periksa internet dan Gemini API key. " +
+                        "(${e.localizedMessage ?: "kesalahan tidak diketahui"})"
+                )
             } finally {
                 connection?.disconnect()
                 requestInProgress = false
