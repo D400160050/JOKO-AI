@@ -16,6 +16,8 @@ import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import com.google.android.filament.IndirectLight
+import com.google.android.filament.EntityManager
+import com.google.android.filament.LightManager
 import com.google.android.filament.Skybox
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Manipulator
@@ -142,6 +144,29 @@ class Joko3DPreviewActivity : Activity() {
                     )
                     .intensity(35_000.0f)
                     .build(viewer.engine)
+
+                // The character's front faces +Z. Add a soft frontal key light so
+                // PBR skin, eyes, and metallic purple parts are visible even without
+                // an external HDR environment map.
+                val frontLight = EntityManager.get().create()
+                LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                    .color(1.0f, 0.92f, 1.0f)
+                    .intensity(85_000.0f)
+                    .direction(0.0f, 0.0f, -1.0f)
+                    .castShadows(false)
+                    .build(viewer.engine, frontLight)
+                viewer.scene.addEntity(frontLight)
+
+                // A cool fill light keeps the side hair and outfit from disappearing
+                // into the dark background while retaining the purple/cyan palette.
+                val fillLight = EntityManager.get().create()
+                LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                    .color(0.58f, 0.72f, 1.0f)
+                    .intensity(32_000.0f)
+                    .direction(0.45f, -0.25f, -0.86f)
+                    .castShadows(false)
+                    .build(viewer.engine, fillLight)
+                viewer.scene.addEntity(fillLight)
 
                 surfaceView.setOnTouchListener(viewer)
                 Log.i(TAG, "ModelViewer initialized; surface=${surfaceView.width}x${surfaceView.height}")
