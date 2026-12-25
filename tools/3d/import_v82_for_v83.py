@@ -1,11 +1,6 @@
 """Create an editable Blender baseline from the validated JOKO-CHAN v82 GLB.
 
-Run with Blender 4.2+:
-  blender --background --python tools/3d/import_v82_for_v83.py -- --glb /path/to/v82.glb --out /path/to/joko_chan_v82_source.blend
-
-This intentionally does NOT alter mesh geometry, skin weights, materials, rigs, or animation clips.
-It creates a review scene and saves an editable .blend so v83 hair refinement can start from v82,
-not from the older December 19 blockout.
+This import-only stage does not alter geometry, skin weights, materials, rigs, or clips.
 """
 import argparse
 import os
@@ -56,7 +51,6 @@ def main():
     center = (lo + hi) * 0.5
     size = max((hi - lo).length, 1.0)
 
-    # Keep imported asset untouched; place only review camera and lights in a separate collection.
     review = bpy.data.collections.new("V83_REVIEW_ONLY")
     bpy.context.scene.collection.children.link(review)
 
@@ -90,9 +84,10 @@ def main():
     scene.render.image_settings.file_format = "PNG"
     scene.render.filepath = os.path.splitext(out)[0] + "_review.png"
     scene.render.film_transparent = False
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("JOKO_V83_Review_World")
     scene.world.color = (0.025, 0.018, 0.055)
 
-    # Keep animation range from imported actions where possible.
     action_frames = []
     for action in bpy.data.actions:
         if action.frame_range:
@@ -102,13 +97,15 @@ def main():
         scene.frame_end = max(action_frames)
         scene.frame_set(scene.frame_start)
 
-    # Save provenance and QA metadata on the scene, without changing the GLB asset.
     scene["joko_source_asset"] = os.path.basename(glb)
     scene["joko_source_revision"] = "v82-face-frame-hugging"
     scene["joko_v83_geometry_modified"] = False
     scene["joko_v83_next_step"] = "Review hair silhouette and refine fringe/side/back flow while preserving skinning and clips"
 
     bpy.ops.wm.save_as_mainfile(filepath=out)
+    bpy.ops.render.render(write_still=True)
+    if not os.path.isfile(scene.render.filepath) or os.path.getsize(scene.render.filepath) == 0:
+        raise RuntimeError("Review render was not written")
     print("JOKO_V82_EDITABLE_BASELINE_SAVED")
     print("meshes=%d armatures=%d actions=%d" % (len(meshes), len(armatures), len(bpy.data.actions)))
     print("blend=%s" % out)
