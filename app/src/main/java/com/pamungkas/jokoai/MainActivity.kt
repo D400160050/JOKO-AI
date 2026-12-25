@@ -15,11 +15,24 @@ import android.view.View
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.Executors
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
+import kotlin.concurrent.thread
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var chat: LinearLayout
@@ -36,14 +49,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private data class TtsVoiceOption(val voice: Voice?, val label: String)
 
     companion object {
-        private const val CLOUDFLARE_MODEL = "@cf/google/gemma-4-26b-a4b-it"
-        private const val MAX_OUTPUT_TOKENS = 768
-        private const val TAG = "JokoCloudflareAI"
-        private const val CLOUDFLARE_ACCOUNT_PREF = "cloudflare_account_id"
+        private const val LOCAL_MODEL_FILE = "gemma-4-E2B-it.litertlm"
+        // Pin the model revision so the checksum remains stable and downloads are reproducible.
+        private const val LOCAL_MODEL_URL =
+            "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/9472425c4886465203b5785cc4cf8a70e9b4f991/gemma-4-E2B-it.litertlm"
+        private const val LOCAL_MODEL_SHA256 =
+            "ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42"
+        private const val MIN_LOCAL_MODEL_BYTES = 2300L * 1024L * 1024L
+        private const val MAX_LOCAL_MODEL_BYTES = 2800L * 1024L * 1024L
+        private const val MAX_CONTEXT_TOKENS = 2048
+        private const val MAX_OUTPUT_TOKENS = 512
+        private const val TAG = "JokoLocalAI"
     }
 
     private lateinit var aiStatusLabel: TextView
-    private val aiExecutor = Executors.newSingleThreadExecutor()
+    private lateinit var prepareAiButton: Button
+    private val localAiExecutor = Executors.newSingleThreadExecutor()
+    // Native Engine and Conversation are only touched by localAiExecutor.
+    private var localAiEngine: Engine? = null
+    private var localAiConversation: Conversation? = null
+    private var modelPreparationInProgress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,8 +82,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buildUi()
         requestNotificationPermissionIfNeeded()
         restoreHistory()
-        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO-CHAN. Atur Cloudflare Workers AI di Pengaturan untuk mulai ngobrol online.")
-        setAiStatus(if (hasCloudflareConfig()) "Cloudflare AI siap • kuota Free 10.000 Neurons/hari" else "AI online belum diatur • buka Pengaturan")
+        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. Gemma 4 lokal bisa disiapkan lewat tombol di bawah; model hanya diunduh satu kali.")
+        setLocalAiStatus(if (isLocalModelFileValid(File(filesDir, LOCAL_MODEL_FILE))) "Model AI lokal tersedia • offline" else "AI lokal belum disiapkan • tidak perlu API key")
     }
 
     private fun buildUi() {
@@ -108,12 +133,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         base.addView(controls)
 
         aiStatusLabel = TextView(this).apply {
-            text = "Cloudflare Workers AI • Free 10.000 Neurons per hari"
+            text = "AI lokal belum disiapkan • tidak perlu API key"
             textSize = 12f
             setTextColor(0xFFBDA8FF.toInt())
             setPadding(4, 8, 4, 2)
         }
         base.addView(aiStatusLabel, LinearLayout.LayoutParams(-1, -2))
+
+        prepareAiButton = Button(this).apply {
+            text = "Siapkan Gemma 4 • unduh ±2,58 GB"
+            setOnClickListener { prepareLocalAI() }
+        }
+        base.addView(prepareAiButton, LinearLayout.LayoutParams(-1, -2))
 
         chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         chatScroll = ScrollView(this).apply { addView(chat) }
@@ -153,7 +184,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun sendMessage() {
         val message = input.text.toString().trim()
-        if (message.isEmpty() || requestInProgress) return
+        if (message.isEmpty() || requestInProgress || modelPreparationInProgress) return
         input.setText("")
         addBubble("Kamu: $message")
         askAI(message)
@@ -484,51 +515,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         box.addView(TextView(this).apply {
-            text = "Cloudflare Workers AI • Gemma 4 26B A4B\nPaket Free: 10.000 Neurons per hari. Jika kuota habis, permintaan berhenti sampai reset; tidak otomatis pindah ke paket berbayar."
+            text = "Chat AI online belum dihubungkan. Pengaturan suara JOKO tetap bisa digunakan."
             textSize = 13f
             setPadding(0, 4, 0, 12)
-        })
-
-        val accountIdInput = EditText(this).apply {
-            hint = "Cloudflare Account ID (32 karakter hex)"
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT
-            setText(prefs.getString(CLOUDFLARE_ACCOUNT_PREF, ""))
-        }
-        box.addView(accountIdInput)
-
-        val apiTokenInput = EditText(this).apply {
-            hint = "Cloudflare API Token"
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        box.addView(apiTokenInput)
-
-        box.addView(TextView(this).apply {
-            text = if (CloudflareSecretStore(this@MainActivity).hasToken()) {
-                "Token sudah tersimpan terenkripsi. Kosongkan kolom token untuk mempertahankannya."
-            } else {
-                "Buat token dengan izin Workers AI Read. Token disimpan terenkripsi menggunakan Android Keystore."
-            }
-            textSize = 12f
-            setPadding(0, 6, 0, 6)
-        })
-
-        box.addView(Button(this).apply {
-            text = "Hapus konfigurasi Cloudflare"
-            setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Hapus token AI?")
-                    .setMessage("Account ID dan token Cloudflare yang tersimpan akan dihapus dari perangkat.")
-                    .setPositiveButton("Hapus") { _, _ ->
-                        CloudflareSecretStore(this@MainActivity).clear()
-                        prefs.edit().remove(CLOUDFLARE_ACCOUNT_PREF).apply()
-                        setAiStatus("AI online belum diatur • buka Pengaturan")
-                        Toast.makeText(this@MainActivity, "Konfigurasi Cloudflare dihapus.", Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton("Batal", null)
-                    .show()
-            }
         })
 
         box.addView(TextView(this).apply {
@@ -595,49 +584,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
 
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Pengaturan JOKO")
-            .setView(box)
-            .setPositiveButton("Simpan pengaturan", null)
-            .setNegativeButton("Tutup", null)
-            .create()
-
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val accountId = accountIdInput.text.toString().trim()
-                val newToken = apiTokenInput.text.toString().trim()
-                val accountValid = Regex("^[a-fA-F0-9]{32}$").matches(accountId)
-                val hasSavedToken = CloudflareSecretStore(this).hasToken()
-
-                if (!accountValid) {
-                    accountIdInput.error = "Account ID harus 32 karakter heksadesimal."
-                    return@setOnClickListener
+        AlertDialog.Builder(this).setTitle("Pengaturan JOKO").setView(box)
+            .setPositiveButton("Simpan suara") { _, _ ->
+                val selectedVoice = options.getOrNull(voiceSpinner.selectedItemPosition)?.voice
+                prefs.edit().apply {
+                    if (selectedVoice == null) remove("tts_voice_name")
+                    else putString("tts_voice_name", selectedVoice.name)
+                    apply()
                 }
-                if (newToken.isBlank() && !hasSavedToken) {
-                    apiTokenInput.error = "Masukkan API Token Cloudflare."
-                    return@setOnClickListener
-                }
-
-                try {
-                    if (newToken.isNotBlank()) CloudflareSecretStore(this).saveToken(newToken)
-                    prefs.edit().putString(CLOUDFLARE_ACCOUNT_PREF, accountId).apply()
-
-                    val selectedVoice = options.getOrNull(voiceSpinner.selectedItemPosition)?.voice
-                    prefs.edit().apply {
-                        if (selectedVoice == null) remove("tts_voice_name")
-                        else putString("tts_voice_name", selectedVoice.name)
-                        apply()
-                    }
-                    applyVoice()
-                    setAiStatus("Konfigurasi tersimpan • siap menghubungkan Cloudflare AI")
-                    Toast.makeText(this, "Pengaturan AI dan suara disimpan.", Toast.LENGTH_SHORT).show()
-                    dialog.dismiss()
-                } catch (_: Exception) {
-                    Toast.makeText(this, "Gagal menyimpan token secara aman. Silakan coba lagi.", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-        dialog.show()
+                applyVoice()
+                Toast.makeText(this, "Pilihan suara disimpan.", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Tutup", null).show()
     }
 
     private fun isLikelyFemaleVoice(voice: Voice): Boolean {
@@ -677,171 +634,292 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-
-    private fun hasCloudflareConfig(): Boolean {
-        val accountId = prefs.getString(CLOUDFLARE_ACCOUNT_PREF, "").orEmpty()
-        return Regex("^[a-fA-F0-9]{32}$").matches(accountId) &&
-            CloudflareSecretStore(this).hasToken()
-    }
-
     private fun askAI(prompt: String) {
-        if (requestInProgress) return
-
-        val accountId = prefs.getString(CLOUDFLARE_ACCOUNT_PREF, "").orEmpty()
-        val token = CloudflareSecretStore(this).readToken()
-        if (!Regex("^[a-fA-F0-9]{32}$").matches(accountId) || token.isNullOrBlank()) {
-            setAiStatus("Cloudflare belum dikonfigurasi • buka Pengaturan")
-            addBubble("JOKO-CHAN: AI online belum diatur. Masukkan Account ID dan API Token Cloudflare di Pengaturan.")
-            settingsDialog()
+        val modelFile = File(filesDir, LOCAL_MODEL_FILE)
+        if (isLocalModelFileValid(modelFile)) {
+            startLocalAI(prompt)
             return
         }
 
-        val messages = buildCloudflareMessages(prompt)
-        requestInProgress = true
-        setAiUiBusy(true)
-        setAiStatus("Menghubungkan ke Cloudflare Workers AI Free...")
+        AlertDialog.Builder(this)
+            .setTitle("Siapkan AI Lokal Gratis")
+            .setMessage(
+                "JOKO akan mengunduh model Gemma 4 E2B sekitar 2,58 GB satu kali. " +
+                    "Sesudah itu, chat diproses langsung di HP dan bisa dipakai offline. " +
+                    "Gunakan Wi-Fi dan pastikan ruang penyimpanan mencukupi."
+            )
+            .setPositiveButton("Unduh & lanjutkan") { _, _ -> startLocalAI(prompt) }
+            .setNegativeButton("Nanti", null)
+            .show()
+    }
 
-        aiExecutor.execute {
-            var answer: String? = null
-            var errorMessage: String? = null
+    private fun prepareLocalAI() {
+        if (requestInProgress || modelPreparationInProgress) return
+        val modelFile = File(filesDir, LOCAL_MODEL_FILE)
+        if (isLocalModelFileValid(modelFile)) {
+            startLocalAI(null)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Unduh AI Lokal")
+            .setMessage(
+                "Model Gemma 4 E2B berukuran sekitar 2,58 GB. Model disimpan di perangkat " +
+                    "dan hanya perlu diunduh sekali. Setelah siap, JOKO dapat menjawab tanpa API key " +
+                    "dan tanpa koneksi internet."
+            )
+            .setPositiveButton("Unduh model") { _, _ -> startLocalAI(null) }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun startLocalAI(prompt: String?) {
+        if (requestInProgress || modelPreparationInProgress) return
+        modelPreparationInProgress = true
+        requestInProgress = prompt != null
+        setLocalAiUiBusy(true)
+        setLocalAiStatus(if (prompt == null) "Menyiapkan AI lokal..." else "JOKO sedang menyiapkan AI lokal...")
+
+        localAiExecutor.execute {
             try {
-                answer = callCloudflareChat(accountId, token, messages)
-            } catch (error: Exception) {
-                Log.e(TAG, "Cloudflare Workers AI request failed", error)
-                errorMessage = error.message ?: "Kesalahan jaringan tidak diketahui."
-            }
+                val modelFile = ensureLocalModel()
+                initializeLocalAi(modelFile, prompt)
 
-            runOnUiThread {
-                requestInProgress = false
-                setAiUiBusy(false)
-                if (!answer.isNullOrBlank()) {
-                    setAiStatus("Online • Cloudflare Gemma 4 26B A4B • paket Free")
-                    addBubble("JOKO-CHAN: $answer")
-                    if (voiceOn && !isFinishing && ::tts.isInitialized) {
-                        try {
-                            tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
-                        } catch (error: Exception) {
-                            Log.w(TAG, "TTS playback failed", error)
+                val answer = if (prompt == null) {
+                    null
+                } else {
+                    setLocalAiStatus("Gemma 4 sedang memproses pesan di perangkat...")
+                    localAiConversation?.sendMessage(
+                        prompt,
+                        thinkingConfig = ThinkingConfig(enableThinking = false),
+                        maxOutputToken = MAX_OUTPUT_TOKENS
+                    )?.toString()?.trim().orEmpty()
+                        .ifBlank { "Maaf, model lokal belum menghasilkan jawaban. Coba dengan pertanyaan yang lebih singkat." }
+                }
+
+                runOnUiThread {
+                    modelPreparationInProgress = false
+                    requestInProgress = false
+                    setLocalAiUiBusy(false)
+                    setLocalAiStatus("AI lokal siap • berjalan offline")
+                    if (!answer.isNullOrBlank()) {
+                        addBubble("JOKO-CHAN: $answer")
+                        if (voiceOn && !isFinishing && ::tts.isInitialized) {
+                            try {
+                                tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                            } catch (error: Exception) {
+                                Log.w(TAG, "TTS playback failed", error)
+                            }
                         }
                     }
-                } else {
-                    setAiStatus("Cloudflare AI belum dapat dijangkau")
-                    addBubble("JOKO-CHAN: " + (errorMessage ?: "Permintaan gagal. Coba lagi."))
+                }
+            } catch (error: Throwable) {
+                Log.e(TAG, "Local AI preparation or inference failed", error)
+                runOnUiThread {
+                    modelPreparationInProgress = false
+                    requestInProgress = false
+                    setLocalAiUiBusy(false)
+                    setLocalAiStatus("AI lokal belum siap • periksa ruang penyimpanan atau coba lagi")
+                    val detail = error.localizedMessage ?: error.javaClass.simpleName
+                    addBubble("JOKO-CHAN: AI lokal gagal disiapkan: $detail")
                 }
             }
         }
     }
 
-    private fun buildCloudflareMessages(prompt: String): JSONArray {
-        val messages = JSONArray()
-        messages.put(
-            JSONObject()
-                .put("role", "system")
-                .put(
-                    "content",
-                    "Kamu adalah JOKO-CHAN, asisten pribadi yang ramah, ceria, dan cermat. " +
-                        "Gunakan bahasa Indonesia secara natural kecuali pengguna meminta bahasa lain. " +
-                        "Jawab langsung, jelas, dan sesuai konteks. Jangan mengarang fakta; jika tidak tahu, katakan tidak tahu. " +
-                        "Untuk informasi yang dapat berubah, jelaskan keterbatasan pengetahuanmu. " +
-                        "Jangan memberi panduan untuk tindakan berbahaya atau melanggar hukum."
-                )
-        )
-
-        val turns = mutableListOf<JSONObject>()
-        for (i in 0 until chat.childCount) {
-            val line = (chat.getChildAt(i) as? TextView)?.text?.toString()?.trim().orEmpty()
-            when {
-                line.startsWith("Kamu:") -> {
-                    val content = line.removePrefix("Kamu:").trim()
-                    if (content.isNotBlank()) turns.add(JSONObject().put("role", "user").put("content", content))
-                }
-                line.startsWith("JOKO-CHAN:") -> {
-                    val content = line.removePrefix("JOKO-CHAN:").trim()
-                    if (
-                        content.isNotBlank() &&
-                        !content.startsWith("AI online belum diatur") &&
-                        !content.startsWith("AI lokal") &&
-                        !content.startsWith("AI online")
-                    ) {
-                        turns.add(JSONObject().put("role", "assistant").put("content", content))
-                    }
-                }
-            }
+    private fun setLocalAiUiBusy(busy: Boolean) {
+        if (::prepareAiButton.isInitialized) {
+            prepareAiButton.isEnabled = !busy
+            prepareAiButton.text = if (busy) "Menyiapkan AI lokal..." else "Siapkan Gemma 4 • unduh ±2,58 GB"
         }
-
-        val recent = turns.takeLast(12).toMutableList()
-        val last = recent.lastOrNull()
-        if (last?.optString("role") != "user" || last.optString("content") != prompt) {
-            recent.add(JSONObject().put("role", "user").put("content", prompt))
-        }
-        recent.forEach { messages.put(it) }
-        return messages
+        if (::sendButton.isInitialized) sendButton.isEnabled = !busy
+        if (::speechButton.isInitialized) speechButton.isEnabled = !busy
     }
 
-    private fun callCloudflareChat(accountId: String, token: String, messages: JSONArray): String {
-        val endpoint = URL("https://api.cloudflare.com/client/v4/accounts/$accountId/ai/v1/chat/completions")
-        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
+    private fun setLocalAiStatus(message: String) {
+        runOnUiThread {
+            if (::aiStatusLabel.isInitialized && !isFinishing) {
+                aiStatusLabel.text = message
+            }
+        }
+    }
+
+    private fun isLocalModelFileValid(file: File): Boolean {
+        return file.isFile &&
+            file.length() in MIN_LOCAL_MODEL_BYTES..MAX_LOCAL_MODEL_BYTES
+    }
+
+    private fun ensureLocalModel(): File {
+        val target = File(filesDir, LOCAL_MODEL_FILE)
+        if (isLocalModelFileValid(target)) return target
+
+        if (target.exists() && !target.delete()) {
+            throw IOException("File model lama tidak dapat dihapus.")
+        }
+
+        val temporary = File(filesDir, "$LOCAL_MODEL_FILE.download")
+        if (temporary.exists()) temporary.delete()
+
+        val connection = (URL(LOCAL_MODEL_URL).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
             connectTimeout = 30000
-            readTimeout = 90000
-            doOutput = true
-            setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setRequestProperty("Accept", "application/json")
+            readTimeout = 120000
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "JOKO-AI-Android")
         }
 
         try {
-            val body = JSONObject()
-                .put("model", CLOUDFLARE_MODEL)
-                .put("messages", messages)
-                .put("temperature", 0.7)
-                .put("max_tokens", MAX_OUTPUT_TOKENS)
-                .toString()
-
-            connection.outputStream.use { output ->
-                output.write(body.toByteArray(Charsets.UTF_8))
+            val responseCode = connection.responseCode
+            if (responseCode !in 200..299) {
+                throw IOException("Server model mengembalikan HTTP $responseCode.")
             }
 
-            val statusCode = connection.responseCode
-            val responseText = (if (statusCode in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader(Charsets.UTF_8)
-                ?.use { it.readText() }
-                .orEmpty()
+            val expectedBytes = connection.contentLengthLong
+            if (expectedBytes > MAX_LOCAL_MODEL_BYTES) {
+                throw IOException("Ukuran model melebihi batas yang diharapkan.")
+            }
 
-            val root = try { JSONObject(responseText) } catch (_: Exception) { JSONObject() }
+            var downloaded = 0L
+            var lastPercent = -1
+            val sha256 = MessageDigest.getInstance("SHA-256")
+            connection.inputStream.use { inputStream ->
+                FileOutputStream(temporary).use { outputStream ->
+                    val buffer = ByteArray(128 * 1024)
+                    while (true) {
+                        val count = inputStream.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        downloaded += count
+                        if (downloaded > MAX_LOCAL_MODEL_BYTES) {
+                            throw IOException("Ukuran unduhan model tidak wajar.")
+                        }
+                        outputStream.write(buffer, 0, count)
+                        sha256.update(buffer, 0, count)
 
-            if (statusCode !in 200..299) {
-                val apiMessage = root.optJSONArray("errors")?.optJSONObject(0)?.optString("message").orEmpty()
-                val detail = apiMessage.ifBlank { "HTTP $statusCode" }
-                when (statusCode) {
-                    401 -> throw IOException("API Token tidak valid. Periksa token Cloudflare.")
-                    403 -> throw IOException("Token belum memiliki izin Workers AI Read atau model tidak tersedia di paket Free. Detail: $detail")
-                    429 -> throw IOException("Batas pemakaian atau kuota harian Cloudflare sedang tercapai. Pada paket Free, permintaan berhenti sampai limit reset dan tidak otomatis ditagih.")
-                    else -> throw IOException("Cloudflare mengembalikan $detail")
+                        val status = if (expectedBytes > 0) {
+                            val percent = ((downloaded * 100L) / expectedBytes).toInt().coerceIn(0, 100)
+                            if (percent != lastPercent) {
+                                lastPercent = percent
+                                "Mengunduh Gemma 4: $percent%"
+                            } else null
+                        } else {
+                            if (downloaded / (10L * 1024L * 1024L) !=
+                                (downloaded - count) / (10L * 1024L * 1024L)
+                            ) "Mengunduh Gemma 4: ${downloaded / (1024L * 1024L)} MiB" else null
+                        }
+                        if (status != null) setLocalAiStatus(status)
+                    }
+                    outputStream.fd.sync()
                 }
             }
 
-            val choices = root.optJSONArray("choices") ?: root.optJSONObject("result")?.optJSONArray("choices")
-            val content = choices?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty().trim()
-            if (content.isBlank()) {
-                val detail = root.optJSONArray("errors")?.optJSONObject(0)?.optString("message").orEmpty()
-                throw IOException(detail.ifBlank { "Respons AI kosong. Coba kirim ulang pesan." })
+            if (expectedBytes > 0 && downloaded != expectedBytes) {
+                throw IOException("Unduhan belum lengkap ($downloaded dari $expectedBytes byte).")
             }
-            return content
+            if (downloaded !in MIN_LOCAL_MODEL_BYTES..MAX_LOCAL_MODEL_BYTES) {
+                throw IOException("Ukuran file Gemma 4 tidak sesuai. Unduh ulang dengan koneksi stabil.")
+            }
+            val actualSha256 = sha256.digest().joinToString("") { byte ->
+                "%02x".format(byte.toInt() and 0xff)
+            }
+            if (!actualSha256.equals(LOCAL_MODEL_SHA256, ignoreCase = true)) {
+                throw IOException("Checksum Gemma 4 tidak cocok. File unduhan ditolak demi keamanan.")
+            }
+            if (!temporary.renameTo(target)) {
+                throw IOException("Model sudah diunduh tetapi tidak dapat dipindahkan ke penyimpanan aplikasi.")
+            }
+            return target
+        } catch (error: Exception) {
+            temporary.delete()
+            throw error
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun setAiUiBusy(busy: Boolean) {
-        if (::sendButton.isInitialized) sendButton.isEnabled = !busy
-        if (::speechButton.isInitialized) speechButton.isEnabled = !busy
+    private fun initializeLocalAi(modelFile: File, currentPrompt: String?) {
+        if (localAiConversation != null) return
+
+        setLocalAiStatus("Memuat model Gemma 4 di perangkat...")
+        val candidateEngine = Engine(
+            EngineConfig(
+                modelPath = modelFile.absolutePath,
+                backend = Backend.CPU(threadCount = 4),
+                maxNumTokens = MAX_CONTEXT_TOKENS,
+                cacheDir = cacheDir.absolutePath
+            )
+        )
+        // Initialization blocks, so this method is called only by localAiExecutor.
+        // Never store or close an Engine whose initialize() call failed.
+        candidateEngine.initialize()
+
+        try {
+            val conversation = candidateEngine.createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(
+                        "Kamu adalah JOKO-CHAN, asisten pribadi yang ramah, ceria, dan membantu. " +
+                            "Gunakan bahasa Indonesia secara natural kecuali pengguna meminta bahasa lain. " +
+                            "Jawab dengan jelas dan tidak mengarang fakta. Jika tidak tahu, katakan tidak tahu. " +
+                            "Jangan memberikan panduan untuk tindakan berbahaya atau melanggar hukum."
+                    ),
+                    initialMessages = loadLocalConversationHistory(currentPrompt),
+                    samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.7),
+                    thinkingConfig = ThinkingConfig(enableThinking = false),
+                    maxOutputToken = MAX_OUTPUT_TOKENS
+                )
+            )
+            localAiEngine = candidateEngine
+            localAiConversation = conversation
+        } catch (error: Throwable) {
+            candidateEngine.close()
+            throw error
+        }
     }
 
-    private fun setAiStatus(message: String) {
-        runOnUiThread {
-            if (::aiStatusLabel.isInitialized && !isFinishing) aiStatusLabel.text = message
+    private fun loadLocalConversationHistory(currentPrompt: String?): List<Message> {
+        val result = mutableListOf<Message>()
+        val raw = prefs.getString("chat_history", null)
+        if (!raw.isNullOrBlank()) {
+            try {
+                val history = JSONArray(raw)
+                val messages = mutableListOf<Message>()
+                for (i in 0 until history.length()) {
+                    val line = history.optString(i).trim()
+                    when {
+                        line.startsWith("Kamu:") -> {
+                            val content = line.removePrefix("Kamu:").trim()
+                            if (content.isNotBlank()) messages.add(Message.user(content))
+                        }
+                        line.startsWith("JOKO-CHAN:") &&
+                            !line.contains("sedang menyiapkan AI lokal") &&
+                            !line.contains("AI lokal gagal disiapkan") &&
+                            !line.contains("Chat AI online sedang dinonaktifkan") -> {
+                            val content = line.removePrefix("JOKO-CHAN:").trim()
+                            if (content.isNotBlank()) messages.add(Message.model(content))
+                        }
+                    }
+                }
+                result.addAll(messages.takeLast(10))
+                // sendMessage(prompt) below sends the pending turn. If the chat
+                // UI has already persisted that turn, remove the last matching
+                // user message from the restored context to avoid duplication.
+                if (!currentPrompt.isNullOrBlank()) {
+                    val last = result.lastOrNull()
+                    if (last?.role == com.google.ai.edge.litertlm.Role.USER &&
+                        last.toString().trim() == currentPrompt.trim()
+                    ) {
+                        result.removeAt(result.lastIndex)
+                    }
+                }
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not restore local model conversation history", error)
+            }
         }
+
+        if (result.none { it.role == com.google.ai.edge.litertlm.Role.USER }) {
+            result.add(Message.user("Halo JOKO."))
+            result.add(Message.model("Halo! Aku JOKO-CHAN. Ada yang ingin kamu bahas?"))
+        }
+        return result
     }
 
     private fun startSpeech() {
@@ -931,7 +1009,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
-        aiExecutor.shutdownNow()
+        localAiExecutor.execute {
+            try {
+                localAiConversation?.close()
+                localAiConversation = null
+            } catch (error: Exception) {
+                Log.w(TAG, "Closing local conversation failed", error)
+            }
+            try {
+                localAiEngine?.takeIf { it.isInitialized() }?.close()
+                localAiEngine = null
+            } catch (error: Exception) {
+                Log.w(TAG, "Closing local AI engine failed", error)
+            }
+        }
+        localAiExecutor.shutdown()
         super.onDestroy()
     }
 }
