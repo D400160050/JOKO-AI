@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/android-filament-v82-preview
+      - feature/gemini-3.5-flash-lite-filament
     paths:
       - "app/**"
       - "build.gradle"
