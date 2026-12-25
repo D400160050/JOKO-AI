@@ -678,7 +678,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         localAiExecutor.execute {
             try {
                 val modelFile = ensureLocalModel()
-                initializeLocalAi(modelFile)
+                initializeLocalAi(modelFile, prompt)
 
                 val answer = if (prompt == null) {
                     null
@@ -824,7 +824,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun initializeLocalAi(modelFile: File) {
+    private fun initializeLocalAi(modelFile: File, currentPrompt: String?) {
         if (localAiConversation != null) return
 
         setLocalAiStatus("Memuat model Qwen3 di perangkat...")
@@ -849,7 +849,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             "Jawab dengan jelas dan tidak mengarang fakta. Jika tidak tahu, katakan tidak tahu. " +
                             "Jangan memberikan panduan untuk tindakan berbahaya atau melanggar hukum."
                     ),
-                    initialMessages = loadLocalConversationHistory(),
+                    initialMessages = loadLocalConversationHistory(currentPrompt),
                     samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.7),
                     thinkingConfig = ThinkingConfig(enableThinking = false),
                     maxOutputToken = MAX_OUTPUT_TOKENS
@@ -863,7 +863,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun loadLocalConversationHistory(): List<Message> {
+    private fun loadLocalConversationHistory(currentPrompt: String?): List<Message> {
         val result = mutableListOf<Message>()
         val raw = prefs.getString("chat_history", null)
         if (!raw.isNullOrBlank()) {
@@ -887,6 +887,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
                 result.addAll(messages.takeLast(10))
+                // sendMessage(prompt) below sends the pending turn. If the chat
+                // UI has already persisted that turn, remove the last matching
+                // user message from the restored context to avoid duplication.
+                if (!currentPrompt.isNullOrBlank()) {
+                    val last = result.lastOrNull()
+                    if (last?.role == com.google.ai.edge.litertlm.Role.USER &&
+                        last.toString().trim() == currentPrompt.trim()
+                    ) {
+                        result.removeAt(result.lastIndex)
+                    }
+                }
             } catch (error: Exception) {
                 Log.w(TAG, "Could not restore local model conversation history", error)
             }
