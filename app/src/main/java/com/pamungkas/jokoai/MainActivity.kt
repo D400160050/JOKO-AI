@@ -15,24 +15,11 @@ import android.view.View
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.Executors
-import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Contents
-import com.google.ai.edge.litertlm.Conversation
-import com.google.ai.edge.litertlm.ConversationConfig
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
-import com.google.ai.edge.litertlm.Message
-import com.google.ai.edge.litertlm.SamplerConfig
-import com.google.ai.edge.litertlm.ThinkingConfig
-import kotlin.concurrent.thread
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var chat: LinearLayout
@@ -49,26 +36,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private data class TtsVoiceOption(val voice: Voice?, val label: String)
 
     companion object {
-        private const val LOCAL_MODEL_FILE = "gemma-4-E2B-it.litertlm"
-        // Pin the model revision so the checksum remains stable and downloads are reproducible.
-        private const val LOCAL_MODEL_URL =
-            "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/9472425c4886465203b5785cc4cf8a70e9b4f991/gemma-4-E2B-it.litertlm"
-        private const val LOCAL_MODEL_SHA256 =
-            "ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42"
-        private const val MIN_LOCAL_MODEL_BYTES = 2300L * 1024L * 1024L
-        private const val MAX_LOCAL_MODEL_BYTES = 2800L * 1024L * 1024L
-        private const val MAX_CONTEXT_TOKENS = 2048
-        private const val MAX_OUTPUT_TOKENS = 512
-        private const val TAG = "JokoLocalAI"
+        private const val SAMBANOVA_MODEL = "gpt-oss-120b"
+        private const val MAX_OUTPUT_TOKENS = 768
+        private const val TAG = "JokoSambaNovaAI"
     }
 
     private lateinit var aiStatusLabel: TextView
-    private lateinit var prepareAiButton: Button
-    private val localAiExecutor = Executors.newSingleThreadExecutor()
-    // Native Engine and Conversation are only touched by localAiExecutor.
-    private var localAiEngine: Engine? = null
-    private var localAiConversation: Conversation? = null
-    private var modelPreparationInProgress = false
+    private val aiExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,8 +56,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buildUi()
         requestNotificationPermissionIfNeeded()
         restoreHistory()
-        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. Gemma 4 lokal bisa disiapkan lewat tombol di bawah; model hanya diunduh satu kali.")
-        setLocalAiStatus(if (isLocalModelFileValid(File(filesDir, LOCAL_MODEL_FILE))) "Model AI lokal tersedia • offline" else "AI lokal belum disiapkan • tidak perlu API key")
+        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO-CHAN. Atur SambaNova API Key di Pengaturan untuk mulai ngobrol online.")
+        setAiStatus(if (SambaNovaSecretStore(this).hasToken()) "SambaNova AI siap • Free tier" else "AI online belum diatur • buka Pengaturan")
     }
 
     private fun buildUi() {
@@ -133,18 +107,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         base.addView(controls)
 
         aiStatusLabel = TextView(this).apply {
-            text = "AI lokal belum disiapkan • tidak perlu API key"
+            text = "SambaNova Cloud • online"
             textSize = 12f
             setTextColor(0xFFBDA8FF.toInt())
             setPadding(4, 8, 4, 2)
         }
         base.addView(aiStatusLabel, LinearLayout.LayoutParams(-1, -2))
-
-        prepareAiButton = Button(this).apply {
-            text = "Siapkan Gemma 4 • unduh ±2,58 GB"
-            setOnClickListener { prepareLocalAI() }
-        }
-        base.addView(prepareAiButton, LinearLayout.LayoutParams(-1, -2))
 
         chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         chatScroll = ScrollView(this).apply { addView(chat) }
@@ -184,7 +152,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun sendMessage() {
         val message = input.text.toString().trim()
-        if (message.isEmpty() || requestInProgress || modelPreparationInProgress) return
+        if (message.isEmpty() || requestInProgress) return
         input.setText("")
         addBubble("Kamu: $message")
         askAI(message)
@@ -515,9 +483,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         box.addView(TextView(this).apply {
-            text = "Chat AI online belum dihubungkan. Pengaturan suara JOKO tetap bisa digunakan."
+            text = "SambaNova Cloud • gpt-oss-120b\nFree tier tanpa metode pembayaran: maksimal 20 permintaan dan 200.000 token per hari per model. Model berstatus Preview untuk uji coba."
             textSize = 13f
             setPadding(0, 4, 0, 12)
+        })
+
+        box.addView(Button(this).apply {
+            text = "Buka Dashboard SambaNova"
+            setOnClickListener {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://cloud.sambanova.ai/")))
+            }
+        })
+
+        val apiTokenInput = EditText(this).apply {
+            hint = "Tempel SambaNova API Key"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        box.addView(apiTokenInput)
+
+        box.addView(TextView(this).apply {
+            text = if (SambaNovaSecretStore(this@MainActivity).hasToken()) {
+                "API Key sudah tersimpan terenkripsi. Kosongkan kolom untuk mempertahankan key lama."
+            } else {
+                "Key disimpan terenkripsi memakai Android Keystore. Jangan masukkan key ke GitHub atau bagikan ke siapa pun."
+            }
+            textSize = 12f
+            setPadding(0, 6, 0, 6)
+        })
+
+        box.addView(Button(this).apply {
+            text = "Hapus API Key"
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Hapus API Key?")
+                    .setMessage("Key SambaNova yang tersimpan akan dihapus dari perangkat.")
+                    .setPositiveButton("Hapus") { _, _ ->
+                        SambaNovaSecretStore(this@MainActivity).clear()
+                        setAiStatus("API Key belum diatur")
+                        Toast.makeText(this@MainActivity, "API Key SambaNova dihapus.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Batal", null)
+                    .show()
+            }
         })
 
         box.addView(TextView(this).apply {
@@ -584,17 +592,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
 
-        AlertDialog.Builder(this).setTitle("Pengaturan JOKO").setView(box)
-            .setPositiveButton("Simpan suara") { _, _ ->
-                val selectedVoice = options.getOrNull(voiceSpinner.selectedItemPosition)?.voice
-                prefs.edit().apply {
-                    if (selectedVoice == null) remove("tts_voice_name")
-                    else putString("tts_voice_name", selectedVoice.name)
-                    apply()
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Pengaturan JOKO")
+            .setView(box)
+            .setPositiveButton("Simpan pengaturan", null)
+            .setNegativeButton("Tutup", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val newToken = apiTokenInput.text.toString().trim()
+                val hasSavedToken = SambaNovaSecretStore(this).hasToken()
+                if (newToken.isBlank() && !hasSavedToken) {
+                    apiTokenInput.error = "Masukkan API Key SambaNova."
+                    return@setOnClickListener
                 }
-                applyVoice()
-                Toast.makeText(this, "Pilihan suara disimpan.", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("Tutup", null).show()
+                try {
+                    if (newToken.isNotBlank()) SambaNovaSecretStore(this).saveToken(newToken)
+                    val selectedVoice = options.getOrNull(voiceSpinner.selectedItemPosition)?.voice
+                    prefs.edit().apply {
+                        if (selectedVoice == null) remove("tts_voice_name")
+                        else putString("tts_voice_name", selectedVoice.name)
+                        apply()
+                    }
+                    applyVoice()
+                    setAiStatus("SambaNova API Key tersimpan • siap digunakan")
+                    Toast.makeText(this, "Pengaturan AI dan suara disimpan.", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Gagal menyimpan API Key dengan aman. Coba lagi.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun isLikelyFemaleVoice(voice: Voice): Boolean {
@@ -634,292 +664,151 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
     private fun askAI(prompt: String) {
-        val modelFile = File(filesDir, LOCAL_MODEL_FILE)
-        if (isLocalModelFileValid(modelFile)) {
-            startLocalAI(prompt)
+        if (requestInProgress) return
+        val token = SambaNovaSecretStore(this).readToken()
+        if (token.isNullOrBlank()) {
+            setAiStatus("SambaNova API Key belum diatur")
+            addBubble("JOKO-CHAN: Masukkan SambaNova API Key di Pengaturan untuk memakai chat online.")
+            settingsDialog()
             return
         }
 
-        AlertDialog.Builder(this)
-            .setTitle("Siapkan AI Lokal Gratis")
-            .setMessage(
-                "JOKO akan mengunduh model Gemma 4 E2B sekitar 2,58 GB satu kali. " +
-                    "Sesudah itu, chat diproses langsung di HP dan bisa dipakai offline. " +
-                    "Gunakan Wi-Fi dan pastikan ruang penyimpanan mencukupi."
+        val messages = JSONArray()
+        messages.put(
+            JSONObject().put("role", "system").put(
+                "content",
+                "Kamu adalah JOKO-CHAN, asisten AI pribadi yang ramah, ceria, dan cermat. " +
+                    "Gunakan bahasa Indonesia secara natural kecuali pengguna meminta bahasa lain. " +
+                    "Jawab langsung, jelas, terstruktur, dan sesuai konteks. Jangan mengarang fakta; jika tidak tahu, katakan tidak tahu. " +
+                    "Jika pertanyaan membutuhkan informasi terbaru dan kamu tidak memiliki akses web, jelaskan keterbatasan tersebut. " +
+                    "Jangan memberi panduan untuk tindakan berbahaya atau melanggar hukum."
             )
-            .setPositiveButton("Unduh & lanjutkan") { _, _ -> startLocalAI(prompt) }
-            .setNegativeButton("Nanti", null)
-            .show()
-    }
+        )
 
-    private fun prepareLocalAI() {
-        if (requestInProgress || modelPreparationInProgress) return
-        val modelFile = File(filesDir, LOCAL_MODEL_FILE)
-        if (isLocalModelFileValid(modelFile)) {
-            startLocalAI(null)
-            return
+        val context = mutableListOf<JSONObject>()
+        for (i in 0 until chat.childCount) {
+            val line = (chat.getChildAt(i) as? TextView)?.text?.toString()?.trim().orEmpty()
+            when {
+                line.startsWith("Kamu:") -> {
+                    val content = line.removePrefix("Kamu:").trim()
+                    if (content.isNotBlank()) context.add(JSONObject().put("role", "user").put("content", content))
+                }
+                line.startsWith("JOKO-CHAN:") -> {
+                    val content = line.removePrefix("JOKO-CHAN:").trim()
+                    if (content.isNotBlank() &&
+                        !content.contains("API Key belum") &&
+                        !content.contains("belum diatur") &&
+                        !content.contains("gagal")
+                    ) context.add(JSONObject().put("role", "assistant").put("content", content))
+                }
+            }
         }
-        AlertDialog.Builder(this)
-            .setTitle("Unduh AI Lokal")
-            .setMessage(
-                "Model Gemma 4 E2B berukuran sekitar 2,58 GB. Model disimpan di perangkat " +
-                    "dan hanya perlu diunduh sekali. Setelah siap, JOKO dapat menjawab tanpa API key " +
-                    "dan tanpa koneksi internet."
-            )
-            .setPositiveButton("Unduh model") { _, _ -> startLocalAI(null) }
-            .setNegativeButton("Batal", null)
-            .show()
-    }
+        val recent = context.takeLast(12).toMutableList()
+        val last = recent.lastOrNull()
+        if (last?.optString("role") != "user" || last.optString("content") != prompt) {
+            recent.add(JSONObject().put("role", "user").put("content", prompt))
+        }
+        recent.forEach { messages.put(it) }
 
-    private fun startLocalAI(prompt: String?) {
-        if (requestInProgress || modelPreparationInProgress) return
-        modelPreparationInProgress = true
-        requestInProgress = prompt != null
-        setLocalAiUiBusy(true)
-        setLocalAiStatus(if (prompt == null) "Menyiapkan AI lokal..." else "JOKO sedang menyiapkan AI lokal...")
-
-        localAiExecutor.execute {
+        requestInProgress = true
+        setAiUiBusy(true)
+        setAiStatus("Menghubungkan ke SambaNova Cloud...")
+        aiExecutor.execute {
+            var answer: String? = null
+            var failure: String? = null
             try {
-                val modelFile = ensureLocalModel()
-                initializeLocalAi(modelFile, prompt)
-
-                val answer = if (prompt == null) {
-                    null
+                answer = callSambaNovaChat(token, messages)
+            } catch (error: Exception) {
+                Log.e(TAG, "SambaNova chat request failed", error)
+                failure = error.message ?: "Kesalahan jaringan tidak diketahui."
+            }
+            runOnUiThread {
+                requestInProgress = false
+                setAiUiBusy(false)
+                if (!answer.isNullOrBlank()) {
+                    setAiStatus("Online • SambaNova gpt-oss-120b • Free tier")
+                    addBubble("JOKO-CHAN: $answer")
+                    if (voiceOn && !isFinishing && ::tts.isInitialized) {
+                        try {
+                            tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                        } catch (error: Exception) {
+                            Log.w(TAG, "TTS playback failed", error)
+                        }
+                    }
                 } else {
-                    setLocalAiStatus("Gemma 4 sedang memproses pesan di perangkat...")
-                    localAiConversation?.sendMessage(
-                        prompt,
-                        thinkingConfig = ThinkingConfig(enableThinking = false),
-                        maxOutputToken = MAX_OUTPUT_TOKENS
-                    )?.toString()?.trim().orEmpty()
-                        .ifBlank { "Maaf, model lokal belum menghasilkan jawaban. Coba dengan pertanyaan yang lebih singkat." }
-                }
-
-                runOnUiThread {
-                    modelPreparationInProgress = false
-                    requestInProgress = false
-                    setLocalAiUiBusy(false)
-                    setLocalAiStatus("AI lokal siap • berjalan offline")
-                    if (!answer.isNullOrBlank()) {
-                        addBubble("JOKO-CHAN: $answer")
-                        if (voiceOn && !isFinishing && ::tts.isInitialized) {
-                            try {
-                                tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
-                            } catch (error: Exception) {
-                                Log.w(TAG, "TTS playback failed", error)
-                            }
-                        }
-                    }
-                }
-            } catch (error: Throwable) {
-                Log.e(TAG, "Local AI preparation or inference failed", error)
-                runOnUiThread {
-                    modelPreparationInProgress = false
-                    requestInProgress = false
-                    setLocalAiUiBusy(false)
-                    setLocalAiStatus("AI lokal belum siap • periksa ruang penyimpanan atau coba lagi")
-                    val detail = error.localizedMessage ?: error.javaClass.simpleName
-                    addBubble("JOKO-CHAN: AI lokal gagal disiapkan: $detail")
+                    setAiStatus("SambaNova belum dapat dijangkau")
+                    addBubble("JOKO-CHAN: " + (failure ?: "Permintaan gagal. Coba lagi."))
                 }
             }
         }
     }
 
-    private fun setLocalAiUiBusy(busy: Boolean) {
-        if (::prepareAiButton.isInitialized) {
-            prepareAiButton.isEnabled = !busy
-            prepareAiButton.text = if (busy) "Menyiapkan AI lokal..." else "Siapkan Gemma 4 • unduh ±2,58 GB"
-        }
-        if (::sendButton.isInitialized) sendButton.isEnabled = !busy
-        if (::speechButton.isInitialized) speechButton.isEnabled = !busy
-    }
-
-    private fun setLocalAiStatus(message: String) {
-        runOnUiThread {
-            if (::aiStatusLabel.isInitialized && !isFinishing) {
-                aiStatusLabel.text = message
-            }
-        }
-    }
-
-    private fun isLocalModelFileValid(file: File): Boolean {
-        return file.isFile &&
-            file.length() in MIN_LOCAL_MODEL_BYTES..MAX_LOCAL_MODEL_BYTES
-    }
-
-    private fun ensureLocalModel(): File {
-        val target = File(filesDir, LOCAL_MODEL_FILE)
-        if (isLocalModelFileValid(target)) return target
-
-        if (target.exists() && !target.delete()) {
-            throw IOException("File model lama tidak dapat dihapus.")
-        }
-
-        val temporary = File(filesDir, "$LOCAL_MODEL_FILE.download")
-        if (temporary.exists()) temporary.delete()
-
-        val connection = (URL(LOCAL_MODEL_URL).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
+    private fun callSambaNovaChat(token: String, messages: JSONArray): String {
+        val connection = (URL("https://api.sambanova.ai/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
             connectTimeout = 30000
-            readTimeout = 120000
-            requestMethod = "GET"
-            setRequestProperty("User-Agent", "JOKO-AI-Android")
+            readTimeout = 90000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
         }
-
         try {
-            val responseCode = connection.responseCode
-            if (responseCode !in 200..299) {
-                throw IOException("Server model mengembalikan HTTP $responseCode.")
+            val body = JSONObject()
+                .put("model", SAMBANOVA_MODEL)
+                .put("messages", messages)
+                .put("temperature", 0.7)
+                .put("max_tokens", MAX_OUTPUT_TOKENS)
+                .put("stream", false)
+                .toString()
+
+            connection.outputStream.use { output ->
+                output.write(body.toByteArray(Charsets.UTF_8))
             }
+            val statusCode = connection.responseCode
+            val responseText = (if (statusCode in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val root = try { JSONObject(responseText) } catch (_: Exception) { JSONObject() }
 
-            val expectedBytes = connection.contentLengthLong
-            if (expectedBytes > MAX_LOCAL_MODEL_BYTES) {
-                throw IOException("Ukuran model melebihi batas yang diharapkan.")
-            }
-
-            var downloaded = 0L
-            var lastPercent = -1
-            val sha256 = MessageDigest.getInstance("SHA-256")
-            connection.inputStream.use { inputStream ->
-                FileOutputStream(temporary).use { outputStream ->
-                    val buffer = ByteArray(128 * 1024)
-                    while (true) {
-                        val count = inputStream.read(buffer)
-                        if (count < 0) break
-                        if (count == 0) continue
-                        downloaded += count
-                        if (downloaded > MAX_LOCAL_MODEL_BYTES) {
-                            throw IOException("Ukuran unduhan model tidak wajar.")
-                        }
-                        outputStream.write(buffer, 0, count)
-                        sha256.update(buffer, 0, count)
-
-                        val status = if (expectedBytes > 0) {
-                            val percent = ((downloaded * 100L) / expectedBytes).toInt().coerceIn(0, 100)
-                            if (percent != lastPercent) {
-                                lastPercent = percent
-                                "Mengunduh Gemma 4: $percent%"
-                            } else null
-                        } else {
-                            if (downloaded / (10L * 1024L * 1024L) !=
-                                (downloaded - count) / (10L * 1024L * 1024L)
-                            ) "Mengunduh Gemma 4: ${downloaded / (1024L * 1024L)} MiB" else null
-                        }
-                        if (status != null) setLocalAiStatus(status)
-                    }
-                    outputStream.fd.sync()
+            if (statusCode !in 200..299) {
+                val detail = root.optJSONObject("error")?.optString("message")
+                    ?: root.optJSONArray("errors")?.optJSONObject(0)?.optString("message")
+                    ?: "HTTP $statusCode"
+                when (statusCode) {
+                    401 -> throw IOException("API Key SambaNova tidak valid. Periksa kembali key di Pengaturan.")
+                    402 -> throw IOException("SambaNova meminta metode pembayaran atau kredit. Free tier tidak tersedia untuk akun ini.")
+                    403 -> throw IOException("Akses ditolak oleh SambaNova: $detail")
+                    429 -> throw IOException("Batas Free tier tercapai. Model ini dibatasi hingga 20 permintaan per hari; coba lagi setelah kuota reset.")
+                    else -> throw IOException("SambaNova mengembalikan $detail")
                 }
             }
 
-            if (expectedBytes > 0 && downloaded != expectedBytes) {
-                throw IOException("Unduhan belum lengkap ($downloaded dari $expectedBytes byte).")
+            val content = root.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optJSONObject("message")
+                ?.optString("content")
+                .orEmpty()
+                .trim()
+            if (content.isBlank()) {
+                throw IOException("Respons AI kosong. Coba kirim pesan lagi.")
             }
-            if (downloaded !in MIN_LOCAL_MODEL_BYTES..MAX_LOCAL_MODEL_BYTES) {
-                throw IOException("Ukuran file Gemma 4 tidak sesuai. Unduh ulang dengan koneksi stabil.")
-            }
-            val actualSha256 = sha256.digest().joinToString("") { byte ->
-                "%02x".format(byte.toInt() and 0xff)
-            }
-            if (!actualSha256.equals(LOCAL_MODEL_SHA256, ignoreCase = true)) {
-                throw IOException("Checksum Gemma 4 tidak cocok. File unduhan ditolak demi keamanan.")
-            }
-            if (!temporary.renameTo(target)) {
-                throw IOException("Model sudah diunduh tetapi tidak dapat dipindahkan ke penyimpanan aplikasi.")
-            }
-            return target
-        } catch (error: Exception) {
-            temporary.delete()
-            throw error
+            return content
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun initializeLocalAi(modelFile: File, currentPrompt: String?) {
-        if (localAiConversation != null) return
-
-        setLocalAiStatus("Memuat model Gemma 4 di perangkat...")
-        val candidateEngine = Engine(
-            EngineConfig(
-                modelPath = modelFile.absolutePath,
-                backend = Backend.CPU(threadCount = 4),
-                maxNumTokens = MAX_CONTEXT_TOKENS,
-                cacheDir = cacheDir.absolutePath
-            )
-        )
-        // Initialization blocks, so this method is called only by localAiExecutor.
-        // Never store or close an Engine whose initialize() call failed.
-        candidateEngine.initialize()
-
-        try {
-            val conversation = candidateEngine.createConversation(
-                ConversationConfig(
-                    systemInstruction = Contents.of(
-                        "Kamu adalah JOKO-CHAN, asisten pribadi yang ramah, ceria, dan membantu. " +
-                            "Gunakan bahasa Indonesia secara natural kecuali pengguna meminta bahasa lain. " +
-                            "Jawab dengan jelas dan tidak mengarang fakta. Jika tidak tahu, katakan tidak tahu. " +
-                            "Jangan memberikan panduan untuk tindakan berbahaya atau melanggar hukum."
-                    ),
-                    initialMessages = loadLocalConversationHistory(currentPrompt),
-                    samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.7),
-                    thinkingConfig = ThinkingConfig(enableThinking = false),
-                    maxOutputToken = MAX_OUTPUT_TOKENS
-                )
-            )
-            localAiEngine = candidateEngine
-            localAiConversation = conversation
-        } catch (error: Throwable) {
-            candidateEngine.close()
-            throw error
-        }
+    private fun setAiUiBusy(busy: Boolean) {
+        if (::sendButton.isInitialized) sendButton.isEnabled = !busy
+        if (::speechButton.isInitialized) speechButton.isEnabled = !busy
     }
 
-    private fun loadLocalConversationHistory(currentPrompt: String?): List<Message> {
-        val result = mutableListOf<Message>()
-        val raw = prefs.getString("chat_history", null)
-        if (!raw.isNullOrBlank()) {
-            try {
-                val history = JSONArray(raw)
-                val messages = mutableListOf<Message>()
-                for (i in 0 until history.length()) {
-                    val line = history.optString(i).trim()
-                    when {
-                        line.startsWith("Kamu:") -> {
-                            val content = line.removePrefix("Kamu:").trim()
-                            if (content.isNotBlank()) messages.add(Message.user(content))
-                        }
-                        line.startsWith("JOKO-CHAN:") &&
-                            !line.contains("sedang menyiapkan AI lokal") &&
-                            !line.contains("AI lokal gagal disiapkan") &&
-                            !line.contains("Chat AI online sedang dinonaktifkan") -> {
-                            val content = line.removePrefix("JOKO-CHAN:").trim()
-                            if (content.isNotBlank()) messages.add(Message.model(content))
-                        }
-                    }
-                }
-                result.addAll(messages.takeLast(10))
-                // sendMessage(prompt) below sends the pending turn. If the chat
-                // UI has already persisted that turn, remove the last matching
-                // user message from the restored context to avoid duplication.
-                if (!currentPrompt.isNullOrBlank()) {
-                    val last = result.lastOrNull()
-                    if (last?.role == com.google.ai.edge.litertlm.Role.USER &&
-                        last.toString().trim() == currentPrompt.trim()
-                    ) {
-                        result.removeAt(result.lastIndex)
-                    }
-                }
-            } catch (error: Exception) {
-                Log.w(TAG, "Could not restore local model conversation history", error)
-            }
+    private fun setAiStatus(message: String) {
+        runOnUiThread {
+            if (::aiStatusLabel.isInitialized && !isFinishing) aiStatusLabel.text = message
         }
-
-        if (result.none { it.role == com.google.ai.edge.litertlm.Role.USER }) {
-            result.add(Message.user("Halo JOKO."))
-            result.add(Message.model("Halo! Aku JOKO-CHAN. Ada yang ingin kamu bahas?"))
-        }
-        return result
     }
 
     private fun startSpeech() {
@@ -1009,21 +898,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
-        localAiExecutor.execute {
-            try {
-                localAiConversation?.close()
-                localAiConversation = null
-            } catch (error: Exception) {
-                Log.w(TAG, "Closing local conversation failed", error)
-            }
-            try {
-                localAiEngine?.takeIf { it.isInitialized() }?.close()
-                localAiEngine = null
-            } catch (error: Exception) {
-                Log.w(TAG, "Closing local AI engine failed", error)
-            }
-        }
-        localAiExecutor.shutdown()
+        aiExecutor.shutdownNow()
         super.onDestroy()
     }
 }
