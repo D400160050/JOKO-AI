@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import com.google.android.filament.Skybox
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import java.io.File
@@ -76,6 +77,9 @@ class Joko3DPreviewActivity : Activity() {
             try {
                 modelViewer = ModelViewer(surfaceView).also { viewer ->
                     viewer.autoPlayAnimations = false
+                    viewer.scene.skybox = Skybox.Builder()
+                        .color(0.018f, 0.010f, 0.038f, 1.0f)
+                        .build(viewer.engine)
                     surfaceView.setOnTouchListener(viewer)
                 }
                 loadBundledOrSavedModel()
