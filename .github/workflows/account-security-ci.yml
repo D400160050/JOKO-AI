@@ -34,7 +34,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
       - name: Create temporary Firebase config for compile-only validation
         run: |
           mkdir -p app
