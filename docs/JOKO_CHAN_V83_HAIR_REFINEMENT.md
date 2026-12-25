@@ -10,6 +10,15 @@ Use the user-provided reference image from 2026-12-25 as the hair-quality target
 
 The reference is a quality and silhouette guide, not permission to replace JOKO-CHAN's identity or outfit.
 
+## Source-of-truth decision
+The Blender artifact `joko-chan-blender-blockout` from 2026-12-19 was recovered from GitHub Actions run `50500286556`. It is a much earlier procedural blockout (76 bound mesh parts and basic rig/actions), not the editable source of the validated v82 asset. Its bundled QA note explicitly says blockout only and release export blocked pending production skinning and review.
+
+Therefore:
+- Keep that historical `.blend` as an archival blockout; do not use it as the v83 production base.
+- Use `joko-chan-stage1-form-v82-face-frame-hugging.glb` as the current visual/animation source of truth.
+- `tools/3d/import_v82_for_v83.py` creates an editable Blender baseline from the v82 GLB without modifying imported mesh geometry, skin weights, materials, rigs, or animation clips. Run it with Blender 4.2+ and pass `--glb` and `--out` after `--`.
+- The importer is a preparation step, not the v83 hair refinement itself.
+
 ## v82 audit findings
 - The GLB reloads independently and contains 7 animation clips.
 - Front CPU-skinned preview shows a visibly uneven/scalloped fringe edge and overlapping thin strand geometry around the forehead.
