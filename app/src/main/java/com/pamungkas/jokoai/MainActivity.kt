@@ -106,6 +106,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         actions.addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(speechButton, LinearLayout.LayoutParams(0, -2, 1f))
         base.addView(actions)
+        base.addView(Button(this).apply {
+            text = "Pratinjau JOKO-CHAN 3D"
+            setOnClickListener { startActivity(Intent(this@MainActivity, Joko3DPreviewActivity::class.java)) }
+        })
         base.addView(Button(this).apply { text = "Tampilkan JOKO mengambang"; setOnClickListener { startCompanion() } })
         base.addView(Button(this).apply {
             text = "Panduan POCO F7 / HyperOS"
