@@ -12,8 +12,8 @@ android {
         // Tuned for sideloaded use on POCO F7 / HyperOS 2.0.204.0.
         // Keep targetSdk 33 for this prototype's existing permission flow; review before Play release.
         targetSdk 33
-        versionCode 4
-        versionName '0.4.0-local-ai'
+        versionCode 5
+        versionName '0.5.0-sambanova'
         ndk { abiFilters 'arm64-v8a' }
     }
     compileOptions {
@@ -33,6 +33,4 @@ dependencies {
 // Filament runtime for local GLB preview (kept in a separate screen from the 2D fallback).
 dependencies {
     implementation 'com.google.android.filament:filament-utils-android:1.71.3'
-    // Local, offline text generation. Model weights are downloaded separately to app storage.
-    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.19.0'
 }
