@@ -1,8 +1,9 @@
-"""Create an editable Blender baseline and three orthographic-style review views from JOKO-CHAN v82.
+"""Create editable v82 baseline, three review views, and a hair-mesh inventory.
 
-Import-only: does not alter geometry, skin weights, materials, rigs, or animation clips.
+Import-only: no geometry, skin weights, materials, rig, or animation edits.
 """
 import argparse
+import json
 import os
 import sys
 import bpy
@@ -16,17 +17,11 @@ def args_after_dashes():
     parser.add_argument("--out", required=True)
     return parser.parse_args(argv)
 
-def bounds_world(objects):
-    points = []
-    for obj in objects:
-        if obj.type != "MESH":
-            continue
-        points.extend(obj.matrix_world @ Vector(corner) for corner in obj.bound_box)
-    if not points:
-        raise RuntimeError("Imported GLB has no mesh geometry")
-    lo = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
-    hi = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
-    return lo, hi
+def bounds_world(obj):
+    points = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
+    lo = [min(p[i] for p in points) for i in range(3)]
+    hi = [max(p[i] for p in points) for i in range(3)]
+    return {"min": lo, "max": hi}
 
 def aim(obj, target):
     obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
@@ -47,13 +42,39 @@ def main():
     if not meshes:
         raise RuntimeError("GLB import completed but no mesh objects were found")
 
-    lo, hi = bounds_world(meshes)
-    center = (lo + hi) * 0.5
-    size = max((hi - lo).length, 1.0)
+    # Capture the imported hair groups before adding review-only objects.
+    hair = []
+    for obj in meshes:
+        name = obj.name
+        if any(token in name.lower() for token in ("hair", "bang", "forelock", "fringe", "sideburn", "nape", "lock")):
+            hair.append({
+                "name": name,
+                "vertices": len(obj.data.vertices),
+                "polygons": len(obj.data.polygons),
+                "bounds_world": bounds_world(obj),
+                "materials": [m.name if m else None for m in obj.data.materials],
+                "vertex_groups": [g.name for g in obj.vertex_groups],
+                "armature_modifiers": [m.object.name for m in obj.modifiers if m.type == "ARMATURE" and m.object],
+            })
+    inventory_path = os.path.splitext(out)[0] + "_hair_inventory.json"
+    with open(inventory_path, "w", encoding="utf-8") as f:
+        json.dump({
+            "source": os.path.basename(glb),
+            "revision": "v82-face-frame-hugging",
+            "mesh_count": len(meshes),
+            "armature_count": len(armatures),
+            "action_count": len(bpy.data.actions),
+            "hair_mesh_count": len(hair),
+            "hair_meshes": hair,
+        }, f, indent=2)
+
+    lo = [min(bounds_world(o)["min"][i] for o in meshes) for i in range(3)]
+    hi = [max(bounds_world(o)["max"][i] for o in meshes) for i in range(3)]
+    center = Vector([(lo[i] + hi[i]) * 0.5 for i in range(3)])
+    size = max((Vector(hi) - Vector(lo)).length, 1.0)
 
     review = bpy.data.collections.new("V83_REVIEW_ONLY")
     bpy.context.scene.collection.children.link(review)
-
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE_NEXT"
     scene.render.resolution_x = 1200
@@ -95,19 +116,10 @@ def main():
         obj.location = center + offset * size
         aim(obj, center)
 
-    action_frames = []
-    for action in bpy.data.actions:
-        if action.frame_range:
-            action_frames.extend([int(action.frame_range[0]), int(action.frame_range[1])])
-    if action_frames:
-        scene.frame_start = min(action_frames)
-        scene.frame_end = max(action_frames)
-        scene.frame_set(scene.frame_start)
-
     scene["joko_source_asset"] = os.path.basename(glb)
     scene["joko_source_revision"] = "v82-face-frame-hugging"
     scene["joko_v83_geometry_modified"] = False
-    scene["joko_v83_next_step"] = "Compare front, side, and back hair silhouette before any geometry refinement"
+    scene["joko_v83_next_step"] = "Use hair inventory to plan localized strand refinement without altering rigging"
 
     base = os.path.splitext(out)[0]
     for label, cam in cameras.items():
@@ -122,7 +134,8 @@ def main():
     scene.render.filepath = base + "_front.png"
     bpy.ops.wm.save_as_mainfile(filepath=out)
     print("JOKO_V82_EDITABLE_BASELINE_SAVED")
-    print("meshes=%d armatures=%d actions=%d" % (len(meshes), len(armatures), len(bpy.data.actions)))
+    print("meshes=%d armatures=%d actions=%d hair_meshes=%d" % (len(meshes), len(armatures), len(bpy.data.actions), len(hair)))
+    print("hair_inventory=%s" % inventory_path)
     print("blend=%s" % out)
 
 if __name__ == "__main__":
