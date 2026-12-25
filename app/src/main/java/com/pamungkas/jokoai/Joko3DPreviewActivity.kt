@@ -1,0 +1,368 @@
+package com.pamungkas.jokoai
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.view.Choreographer
+import android.view.Gravity
+import android.view.SurfaceView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import com.google.android.filament.utils.ModelViewer
+import com.google.android.filament.utils.Utils
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
+
+/**
+ * Standalone Filament preview for the JOKO-CHAN GLB.
+ *
+ * The model can be bundled at assets/models/<MODEL_FILE_NAME> or selected with
+ * the Android document picker. A selected file is copied into app-private storage.
+ */
+class Joko3DPreviewActivity : Activity() {
+
+    companion object {
+        private const val REQUEST_OPEN_GLB = 4120
+        private const val MODEL_FILE_NAME = "joko-chan-v82-face-frame-hugging.glb"
+        private const val BUNDLED_MODEL_PATH = "models/$MODEL_FILE_NAME"
+        private const val MAX_MODEL_BYTES = 80L * 1024L * 1024L
+
+        init {
+            Utils.init()
+        }
+    }
+
+    private lateinit var surfaceView: SurfaceView
+    private lateinit var statusView: TextView
+    private lateinit var animationSpinner: Spinner
+    private lateinit var playButton: Button
+
+    private var modelViewer: ModelViewer? = null
+    private var frameLoopActive = false
+    private var playbackEnabled = true
+    private var selectedAnimationIndex = 0
+    private var animationStartNanos = 0L
+    private var loading = false
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!frameLoopActive) return
+
+            val viewer = modelViewer
+            if (viewer != null) {
+                applySelectedAnimation(viewer, frameTimeNanos)
+                viewer.render(frameTimeNanos)
+            }
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildScreen()
+
+        // Wait until SurfaceView has a measured size before creating ModelViewer.
+        surfaceView.post {
+            if (isFinishing || isDestroyed || modelViewer != null) return@post
+            try {
+                modelViewer = ModelViewer(surfaceView).also { viewer ->
+                    viewer.autoPlayAnimations = false
+                    surfaceView.setOnTouchListener(viewer)
+                }
+                loadBundledOrSavedModel()
+            } catch (error: Throwable) {
+                showStatus("Filament gagal diinisialisasi: ${error.localizedMessage ?: error.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun buildScreen() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(18, 12, 34))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+
+        root.addView(TextView(this).apply {
+            text = "JOKO-CHAN 3D • Filament"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER_VERTICAL
+        }, LinearLayout.LayoutParams(-1, dp(42)))
+
+        statusView = TextView(this).apply {
+            text = "Menyiapkan renderer 3D..."
+            textSize = 13f
+            setTextColor(Color.rgb(205, 190, 255))
+            setPadding(dp(4), dp(4), dp(4), dp(8))
+        }
+        root.addView(statusView, LinearLayout.LayoutParams(-1, -2))
+
+        surfaceView = SurfaceView(this).apply {
+            setBackgroundColor(Color.rgb(10, 8, 20))
+            contentDescription = "Pratinjau model 3D JOKO-CHAN. Geser untuk memutar kamera."
+        }
+        root.addView(surfaceView, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        animationSpinner = Spinner(this)
+        root.addView(animationSpinner, LinearLayout.LayoutParams(-1, dp(48)))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val chooseButton = Button(this).apply {
+            text = "Pilih GLB v82"
+            setOnClickListener { openModelPicker() }
+        }
+        playButton = Button(this).apply {
+            text = "Jeda animasi"
+            setOnClickListener {
+                playbackEnabled = !playbackEnabled
+                animationStartNanos = 0L
+                text = if (playbackEnabled) "Jeda animasi" else "Putar animasi"
+            }
+        }
+        actions.addView(chooseButton, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(playButton, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(actions)
+
+        root.addView(TextView(this).apply {
+            text = "Geser model untuk memutar sudut pandang. Model disimpan di penyimpanan privat aplikasi."
+            textSize = 11f
+            setTextColor(Color.rgb(165, 151, 201))
+            setPadding(dp(4), dp(6), dp(4), dp(2))
+        }, LinearLayout.LayoutParams(-1, -2))
+
+        setContentView(root)
+        animationSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            listOf("Menunggu model...")
+        )
+        animationSpinner.isEnabled = false
+        animationSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+
+            override fun onItemSelected(
+                parent: android.widget.AdapterView<*>?,
+                view: android.view.View?,
+                position: Int,
+                id: Long
+            ) {
+                val viewer = modelViewer ?: return
+                val animator = viewer.animator ?: return
+                if (position !in 0 until animator.animationCount) return
+
+                selectedAnimationIndex = position
+                animationStartNanos = 0L
+                animator.applyAnimation(position, 0f)
+                animator.updateBoneMatrices()
+                showStatus("Animasi: ${animationSpinner.selectedItem}")
+            }
+        }
+    }
+
+    private fun loadBundledOrSavedModel() {
+        val savedModel = File(filesDir, MODEL_FILE_NAME)
+        if (savedModel.isFile && savedModel.length() > 0L) {
+            loadModelFile(savedModel)
+            return
+        }
+
+        try {
+            assets.open(BUNDLED_MODEL_PATH).use { input ->
+                savedModel.outputStream().use { output -> input.copyTo(output) }
+            }
+            loadModelFile(savedModel)
+        } catch (_: IOException) {
+            showStatus("Model v82 belum tersedia. Tekan 'Pilih GLB v82' untuk membuka file model dari perangkat.")
+        }
+    }
+
+    private fun openModelPicker() {
+        if (loading) return
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("model/gltf-binary", "application/octet-stream"))
+        }
+        try {
+            startActivityForResult(intent, REQUEST_OPEN_GLB)
+        } catch (error: Exception) {
+            showStatus("Pemilih file tidak dapat dibuka: ${error.localizedMessage}")
+        }
+    }
+
+    @Deprecated("Deprecated Android callback retained for minSdk 26 compatibility.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_OPEN_GLB || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        copySelectedModel(uri)
+    }
+
+    private fun copySelectedModel(uri: Uri) {
+        if (loading) return
+        loading = true
+        showStatus("Menyalin dan memeriksa file GLB...")
+        Thread {
+            val destination = File(filesDir, MODEL_FILE_NAME)
+            val temporary = File(filesDir, "$MODEL_FILE_NAME.tmp")
+            try {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(temporary).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > MAX_MODEL_BYTES) {
+                                throw IOException("Ukuran model melebihi batas 80 MB.")
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                } ?: throw IOException("File tidak dapat dibaca.")
+
+                if (!isGlbFile(temporary)) {
+                    throw IOException("File yang dipilih bukan GLB yang valid.")
+                }
+                if (destination.exists() && !destination.delete()) {
+                    throw IOException("Model lama tidak dapat diganti.")
+                }
+                if (!temporary.renameTo(destination)) {
+                    throw IOException("Model tidak dapat disimpan.")
+                }
+                val bytes = destination.readBytes()
+                runOnUiThread { displayModel(bytes, destination.name) }
+            } catch (error: Exception) {
+                temporary.delete()
+                runOnUiThread {
+                    loading = false
+                    showStatus("Gagal memuat model: ${error.localizedMessage ?: "kesalahan tidak diketahui"}")
+                }
+            }
+        }.start()
+    }
+
+    private fun loadModelFile(file: File) {
+        if (loading) return
+        loading = true
+        showStatus("Memuat ${file.name}...")
+        Thread {
+            try {
+                if (!isGlbFile(file)) throw IOException("Header GLB tidak valid.")
+                val bytes = file.readBytes()
+                runOnUiThread { displayModel(bytes, file.name) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    loading = false
+                    showStatus("Model gagal dibaca: ${error.localizedMessage}")
+                }
+            }
+        }.start()
+    }
+
+    private fun displayModel(bytes: ByteArray, displayName: String) {
+        try {
+            val viewer = modelViewer ?: throw IllegalStateException("Renderer belum siap.")
+            viewer.loadModelGlb(ByteBuffer.wrap(bytes))
+            viewer.transformToUnitCube()
+            viewer.autoPlayAnimations = false
+            selectedAnimationIndex = 0
+            animationStartNanos = 0L
+            updateAnimationChoices(viewer)
+            loading = false
+            showStatus("Model dimuat: $displayName")
+        } catch (error: Throwable) {
+            loading = false
+            showStatus("Filament tidak dapat memuat model: ${error.localizedMessage ?: error.javaClass.simpleName}")
+        }
+    }
+
+    private fun updateAnimationChoices(viewer: ModelViewer) {
+        val animator = viewer.animator
+        val count = animator?.animationCount ?: 0
+        val labels = if (count > 0 && animator != null) {
+            (0 until count).map { index ->
+                animator.getAnimationName(index).takeIf { it.isNotBlank() }
+                    ?: "Animasi ${index + 1}"
+            }
+        } else {
+            listOf("Model tidak memiliki animasi")
+        }
+
+        animationSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            labels
+        )
+        animationSpinner.isEnabled = count > 0
+        playButton.isEnabled = count > 0
+        if (count > 0) {
+            selectedAnimationIndex = 0
+            animator?.applyAnimation(0, 0f)
+            animator?.updateBoneMatrices()
+        }
+    }
+
+    private fun applySelectedAnimation(viewer: ModelViewer, frameTimeNanos: Long) {
+        if (!playbackEnabled) return
+        val animator = viewer.animator ?: return
+        if (animator.animationCount == 0) return
+        if (selectedAnimationIndex !in 0 until animator.animationCount) return
+
+        if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos
+        val duration = animator.getAnimationDuration(selectedAnimationIndex).coerceAtLeast(0.001f)
+        val elapsedSeconds = (frameTimeNanos - animationStartNanos).toDouble() / 1_000_000_000.0
+        animator.applyAnimation(selectedAnimationIndex, (elapsedSeconds % duration).toFloat())
+        animator.updateBoneMatrices()
+    }
+
+    private fun isGlbFile(file: File): Boolean {
+        if (!file.isFile || file.length() < 12L || file.length() > MAX_MODEL_BYTES) return false
+        return file.inputStream().use { input ->
+            val magic = ByteArray(4)
+            input.read(magic) == 4 &&
+                magic[0] == 'g'.code.toByte() &&
+                magic[1] == 'l'.code.toByte() &&
+                magic[2] == 'T'.code.toByte() &&
+                magic[3] == 'F'.code.toByte()
+        }
+    }
+
+    private fun showStatus(message: String) {
+        if (::statusView.isInitialized) statusView.text = message
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    override fun onResume() {
+        super.onResume()
+        frameLoopActive = true
+        Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
+    override fun onPause() {
+        frameLoopActive = false
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        frameLoopActive = false
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
+        modelViewer?.destroy()
+        modelViewer = null
+        super.onDestroy()
+    }
+}
