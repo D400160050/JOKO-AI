@@ -32,4 +32,6 @@ dependencies {
 // Filament runtime for local GLB preview (kept in a separate screen from the 2D fallback).
 dependencies {
     implementation 'com.google.android.filament:filament-utils-android:1.71.3'
+    // Local, offline text generation. Model weights are downloaded separately to app storage.
+    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.19.0'
 }
