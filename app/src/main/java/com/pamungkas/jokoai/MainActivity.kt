@@ -36,9 +36,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private data class TtsVoiceOption(val voice: Voice?, val label: String)
 
     companion object {
-        private const val SAMBANOVA_MODEL = "gpt-oss-120b"
+        private const val SAMBANOVA_MODEL = "gemini-3.5-flash-lite"
         private const val MAX_OUTPUT_TOKENS = 768
-        private const val TAG = "JokoSambaNovaAI"
+        private const val TAG = "JokoGeminiAI"
     }
 
     private lateinit var aiStatusLabel: TextView
@@ -56,8 +56,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buildUi()
         requestNotificationPermissionIfNeeded()
         restoreHistory()
-        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO-CHAN. Atur SambaNova API Key di Pengaturan untuk mulai ngobrol online.")
-        setAiStatus(if (SambaNovaSecretStore(this).hasToken()) "SambaNova AI siap • Free tier" else "AI online belum diatur • buka Pengaturan")
+        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO-CHAN. Atur Gemini API Key di Pengaturan untuk mulai ngobrol online.")
+        setAiStatus(if (GeminiSecretStore(this).hasToken()) "Gemini AI siap • Gemini API" else "AI online belum diatur • buka Pengaturan")
     }
 
     private fun buildUi() {
@@ -107,7 +107,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         base.addView(controls)
 
         aiStatusLabel = TextView(this).apply {
-            text = "SambaNova Cloud • online"
+            text = "Gemini • online"
             textSize = 12f
             setTextColor(0xFFBDA8FF.toInt())
             setPadding(4, 8, 4, 2)
@@ -483,27 +483,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         box.addView(TextView(this).apply {
-            text = "SambaNova Cloud • gpt-oss-120b\nFree tier tanpa metode pembayaran: maksimal 20 permintaan dan 200.000 token per hari per model. Model berstatus Preview untuk uji coba."
+            text = "Gemini • gemini-3.5-flash-lite\nGemini API tanpa metode pembayaran: maksimal 20 permintaan dan 200.000 token per hari per model. Model berstatus Preview untuk uji coba."
             textSize = 13f
             setPadding(0, 4, 0, 12)
         })
 
         box.addView(Button(this).apply {
-            text = "Buka Dashboard SambaNova"
+            text = "Buka Dashboard Gemini"
             setOnClickListener {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://cloud.sambanova.ai/")))
             }
         })
 
         val apiTokenInput = EditText(this).apply {
-            hint = "Tempel SambaNova API Key"
+            hint = "Tempel Gemini API Key"
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         box.addView(apiTokenInput)
 
         box.addView(TextView(this).apply {
-            text = if (SambaNovaSecretStore(this@MainActivity).hasToken()) {
+            text = if (GeminiSecretStore(this@MainActivity).hasToken()) {
                 "API Key sudah tersimpan terenkripsi. Kosongkan kolom untuk mempertahankan key lama."
             } else {
                 "Key disimpan terenkripsi memakai Android Keystore. Jangan masukkan key ke GitHub atau bagikan ke siapa pun."
@@ -517,11 +517,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Hapus API Key?")
-                    .setMessage("Key SambaNova yang tersimpan akan dihapus dari perangkat.")
+                    .setMessage("Key Gemini yang tersimpan akan dihapus dari perangkat.")
                     .setPositiveButton("Hapus") { _, _ ->
-                        SambaNovaSecretStore(this@MainActivity).clear()
+                        GeminiSecretStore(this@MainActivity).clear()
                         setAiStatus("API Key belum diatur")
-                        Toast.makeText(this@MainActivity, "API Key SambaNova dihapus.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, "API Key Gemini dihapus.", Toast.LENGTH_SHORT).show()
                     }
                     .setNegativeButton("Batal", null)
                     .show()
@@ -602,13 +602,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val newToken = apiTokenInput.text.toString().trim()
-                val hasSavedToken = SambaNovaSecretStore(this).hasToken()
+                val hasSavedToken = GeminiSecretStore(this).hasToken()
                 if (newToken.isBlank() && !hasSavedToken) {
-                    apiTokenInput.error = "Masukkan API Key SambaNova."
+                    apiTokenInput.error = "Masukkan API Key Gemini."
                     return@setOnClickListener
                 }
                 try {
-                    if (newToken.isNotBlank()) SambaNovaSecretStore(this).saveToken(newToken)
+                    if (newToken.isNotBlank()) GeminiSecretStore(this).saveToken(newToken)
                     val selectedVoice = options.getOrNull(voiceSpinner.selectedItemPosition)?.voice
                     prefs.edit().apply {
                         if (selectedVoice == null) remove("tts_voice_name")
@@ -616,7 +616,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         apply()
                     }
                     applyVoice()
-                    setAiStatus("SambaNova API Key tersimpan • siap digunakan")
+                    setAiStatus("Gemini API Key tersimpan • siap digunakan")
                     Toast.makeText(this, "Pengaturan AI dan suara disimpan.", Toast.LENGTH_SHORT).show()
                     dialog.dismiss()
                 } catch (_: Exception) {
@@ -667,33 +667,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun askAI(prompt: String) {
         if (requestInProgress) return
-        val token = SambaNovaSecretStore(this).readToken()
+        val token = GeminiSecretStore(this).readToken()
         if (token.isNullOrBlank()) {
-            setAiStatus("SambaNova API Key belum diatur")
-            addBubble("JOKO-CHAN: Masukkan SambaNova API Key di Pengaturan untuk memakai chat online.")
+            setAiStatus("Gemini API Key belum diatur")
+            addBubble("JOKO-CHAN: Masukkan Gemini API Key di Pengaturan untuk mulai ngobrol.")
             settingsDialog()
             return
         }
 
-        val messages = JSONArray()
-        messages.put(
-            JSONObject().put("role", "system").put(
-                "content",
-                "Kamu adalah JOKO-CHAN, asisten AI pribadi yang ramah, ceria, dan cermat. " +
-                    "Gunakan bahasa Indonesia secara natural kecuali pengguna meminta bahasa lain. " +
-                    "Jawab langsung, jelas, terstruktur, dan sesuai konteks. Jangan mengarang fakta; jika tidak tahu, katakan tidak tahu. " +
-                    "Jika pertanyaan membutuhkan informasi terbaru dan kamu tidak memiliki akses web, jelaskan keterbatasan tersebut. " +
-                    "Jangan memberi panduan untuk tindakan berbahaya atau melanggar hukum."
-            )
-        )
-
+        val contents = JSONArray()
         val context = mutableListOf<JSONObject>()
         for (i in 0 until chat.childCount) {
             val line = (chat.getChildAt(i) as? TextView)?.text?.toString()?.trim().orEmpty()
             when {
                 line.startsWith("Kamu:") -> {
                     val content = line.removePrefix("Kamu:").trim()
-                    if (content.isNotBlank()) context.add(JSONObject().put("role", "user").put("content", content))
+                    if (content.isNotBlank()) context.add(
+                        JSONObject().put("role", "user")
+                            .put("parts", JSONArray().put(JSONObject().put("text", content)))
+                    )
                 }
                 line.startsWith("JOKO-CHAN:") -> {
                     val content = line.removePrefix("JOKO-CHAN:").trim()
@@ -701,34 +693,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         !content.contains("API Key belum") &&
                         !content.contains("belum diatur") &&
                         !content.contains("gagal")
-                    ) context.add(JSONObject().put("role", "assistant").put("content", content))
+                    ) context.add(
+                        JSONObject().put("role", "model")
+                            .put("parts", JSONArray().put(JSONObject().put("text", content)))
+                    )
                 }
             }
         }
         val recent = context.takeLast(12).toMutableList()
         val last = recent.lastOrNull()
-        if (last?.optString("role") != "user" || last.optString("content") != prompt) {
-            recent.add(JSONObject().put("role", "user").put("content", prompt))
+        if (last?.optString("role") != "user" ||
+            last.optJSONArray("parts")?.optJSONObject(0)?.optString("text") != prompt
+        ) {
+            recent.add(JSONObject().put("role", "user")
+                .put("parts", JSONArray().put(JSONObject().put("text", prompt))))
         }
-        recent.forEach { messages.put(it) }
+        recent.forEach { contents.put(it) }
+
+        val systemText = "Kamu adalah JOKO-CHAN, asisten AI pribadi yang ramah, ceria, dan cermat. " +
+            "Gunakan bahasa Indonesia secara natural kecuali pengguna meminta bahasa lain. " +
+            "Jawab langsung, jelas, terstruktur, dan sesuai konteks. Jangan mengarang fakta; jika tidak tahu, katakan tidak tahu. " +
+            "Jika pertanyaan membutuhkan informasi terbaru dan kamu tidak memiliki akses web, jelaskan keterbatasan tersebut. " +
+            "Jangan memberi panduan untuk tindakan berbahaya atau melanggar hukum."
 
         requestInProgress = true
         setAiUiBusy(true)
-        setAiStatus("Menghubungkan ke SambaNova Cloud...")
+        setAiStatus("Menghubungkan ke Gemini...")
         aiExecutor.execute {
             var answer: String? = null
             var failure: String? = null
             try {
-                answer = callSambaNovaChat(token, messages)
+                answer = callGeminiChat(token, contents, systemText)
             } catch (error: Exception) {
-                Log.e(TAG, "SambaNova chat request failed", error)
+                Log.e(TAG, "Gemini chat request failed", error)
                 failure = error.message ?: "Kesalahan jaringan tidak diketahui."
             }
             runOnUiThread {
                 requestInProgress = false
                 setAiUiBusy(false)
                 if (!answer.isNullOrBlank()) {
-                    setAiStatus("Online • SambaNova gpt-oss-120b • Free tier")
+                    setAiStatus("Online • Gemini gemini-3.5-flash-lite")
                     addBubble("JOKO-CHAN: $answer")
                     if (voiceOn && !isFinishing && ::tts.isInitialized) {
                         try {
@@ -738,63 +742,77 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     }
                 } else {
-                    setAiStatus("SambaNova belum dapat dijangkau")
+                    setAiStatus("Gemini belum dapat dijangkau")
                     addBubble("JOKO-CHAN: " + (failure ?: "Permintaan gagal. Coba lagi."))
                 }
             }
         }
     }
 
-    private fun callSambaNovaChat(token: String, messages: JSONArray): String {
-        val connection = (URL("https://api.sambanova.ai/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+    private fun callGeminiChat(token: String, contents: JSONArray, systemText: String): String {
+        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse"
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 30000
             readTimeout = 90000
             doOutput = true
-            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("x-goog-api-key", token)
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept", "text/event-stream")
         }
         try {
             val body = JSONObject()
-                .put("model", SAMBANOVA_MODEL)
-                .put("messages", messages)
-                .put("temperature", 0.7)
-                .put("max_tokens", MAX_OUTPUT_TOKENS)
-                .put("stream", false)
+                .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemText))))
+                .put("contents", contents)
+                .put("generationConfig", JSONObject()
+                    .put("temperature", 0.7)
+                    .put("maxOutputTokens", 768))
                 .toString()
 
             connection.outputStream.use { output ->
                 output.write(body.toByteArray(Charsets.UTF_8))
             }
             val statusCode = connection.responseCode
-            val responseText = (if (statusCode in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            val root = try { JSONObject(responseText) } catch (_: Exception) { JSONObject() }
-
+            val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (statusCode !in 200..299) {
-                val detail = root.optJSONObject("error")?.optString("message")
-                    ?: root.optJSONArray("errors")?.optJSONObject(0)?.optString("message")
-                    ?: "HTTP $statusCode"
+                val detail = try {
+                    JSONObject(responseText).optJSONObject("error")?.optString("message")
+                } catch (_: Exception) { null }
                 when (statusCode) {
-                    401 -> throw IOException("API Key SambaNova tidak valid. Periksa kembali key di Pengaturan.")
-                    402 -> throw IOException("SambaNova meminta metode pembayaran atau kredit. Free tier tidak tersedia untuk akun ini.")
-                    403 -> throw IOException("Akses ditolak oleh SambaNova: $detail")
-                    429 -> throw IOException("Batas Free tier tercapai. Model ini dibatasi hingga 20 permintaan per hari; coba lagi setelah kuota reset.")
-                    else -> throw IOException("SambaNova mengembalikan $detail")
+                    400 -> throw IOException("Permintaan Gemini tidak valid: ${detail ?: "periksa model dan isi pesan."}")
+                    401, 403 -> throw IOException("Gemini menolak API Key atau akses model. Periksa key di Pengaturan.")
+                    404 -> throw IOException("Model gemini-3.5-flash-lite tidak tersedia untuk API key/proyek ini.")
+                    429 -> throw IOException("Kuota atau batas permintaan Gemini tercapai. Coba lagi nanti.")
+                    else -> throw IOException("Gemini mengembalikan HTTP $statusCode: ${detail ?: "permintaan gagal"}")
                 }
             }
 
-            val content = root.optJSONArray("choices")
-                ?.optJSONObject(0)
-                ?.optJSONObject("message")
-                ?.optString("content")
-                .orEmpty()
-                .trim()
-            if (content.isBlank()) {
-                throw IOException("Respons AI kosong. Coba kirim pesan lagi.")
+            val answer = StringBuilder()
+            responseText.lineSequence().forEach { line ->
+                val data = line.trim()
+                if (!data.startsWith("data:")) return@forEach
+                val payload = data.removePrefix("data:").trim()
+                if (payload.isBlank() || payload == "[DONE]") return@forEach
+                try {
+                    val parts = JSONObject(payload)
+                        .optJSONArray("candidates")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts")
+                    if (parts != null) {
+                        for (i in 0 until parts.length()) {
+                            val text = parts.optJSONObject(i)?.optString("text").orEmpty()
+                            if (text.isNotBlank()) answer.append(text)
+                        }
+                    }
+                } catch (error: Exception) {
+                    Log.w(TAG, "Skipping malformed Gemini SSE event", error)
+                }
             }
-            return content
+            return answer.toString().trim().ifBlank {
+                throw IOException("Respons Gemini kosong. Coba kirim pesan lagi.")
+            }
         } finally {
             connection.disconnect()
         }
