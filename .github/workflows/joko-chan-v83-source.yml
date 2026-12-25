@@ -1,12 +1,12 @@
-name: Prepare JOKO-CHAN v83 Blender Source
+name: JOKO-CHAN v83 Hair Refinement Preview
 on:
   push:
     branches:
       - feature/gemini-3.5-flash-lite-filament
     paths:
       - "assets/source/joko-chan-v82.glb"
+      - "tools/3d/refine_hair_v83.py"
       - ".github/workflows/joko-chan-v83-source.yml"
-      - "tools/3d/import_v82_for_v83.py"
   workflow_dispatch:
     inputs:
       source_glb:
@@ -16,11 +16,10 @@ on:
         type: string
 permissions:
   contents: read
-  actions: write
 jobs:
-  prepare-source:
+  refine-and-render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Validate v82 source
@@ -38,7 +37,7 @@ jobs:
           version, length = struct.unpack('<II', h[4:])
           assert version == 2, f'Expected GLB v2, got {version}'
           assert length == os.path.getsize(p), 'GLB length header mismatch'
-          print('GLB v2 source OK:', p, length, 'bytes')
+          print('Validated source:', p, length, 'bytes')
           PY
       - name: Install Blender 4.2.3
         run: |
@@ -48,29 +47,50 @@ jobs:
           tar -xf /tmp/blender.tar.xz -C "$HOME/blender" --strip-components=1
           sudo apt-get update -qq
           sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libice6 libegl1
-      - name: Import v82 and render baseline views
+      - name: Render before and after five-angle previews
         env:
           SOURCE_GLB: ${{ inputs.source_glb || 'assets/source/joko-chan-v82.glb' }}
         run: |
           set -uo pipefail
           mkdir -p out
-          "$HOME/blender/blender" -b --factory-startup --python-exit-code 1 --python tools/3d/import_v82_for_v83.py -- --glb "$SOURCE_GLB" --out out/joko-chan-v82-editable.blend 2>&1 | tee out/blender-import.log
+          "$HOME/blender/blender" -b --factory-startup --python-exit-code 1 --python tools/3d/refine_hair_v83.py -- --glb "$SOURCE_GLB" --out out/joko-chan-v83-hair-refined.blend 2>&1 | tee out/v83-hair-refinement.log
           blender_status=${PIPESTATUS[0]}
           set -e
-          test -s out/joko-chan-v82-editable.blend
-          test -s out/joko-chan-v82-editable_front.png
-          test -s out/joko-chan-v82-editable_side.png
-          test -s out/joko-chan-v82-editable_back.png
-          test -s out/joko-chan-v82-editable_hair_inventory.json
-          echo "All three baseline previews and hair inventory are present."
+          for view in front oblique_left oblique_right side back; do
+            test -s "out/joko-chan-v83-hair-refined_before_${view}.png"
+            test -s "out/joko-chan-v83-hair-refined_after_${view}.png"
+          done
+          test -s out/joko-chan-v83-hair-refined.blend
+          test -s out/joko-chan-v83-hair-refined_hair_refinement_report.json
+          echo "All five before/after preview pairs and editable BLEND are present."
           if [ "$blender_status" -ne 0 ]; then
-            echo "Blender returned exit code $blender_status after saving all required outputs; retaining verified outputs."
+            echo "Blender returned $blender_status after writing outputs; retaining verified outputs."
           fi
-      - name: Upload editable source, three views and hair inventory
+      - name: Validate refinement report
+        run: |
+          python3 - <<'PY'
+          import json
+          p="out/joko-chan-v83-hair-refined_hair_refinement_report.json"
+          d=json.load(open(p, encoding="utf-8"))
+          assert d["status"] == "candidate_rendered", d
+          assert d["geometry_base_meshes_preserved"] is True
+          assert d["skin_weights_preserved"] is True
+          assert d["armature_modifiers_preserved"] is True
+          assert d["materials_edited"] is False
+          assert d["rig_edited"] is False
+          assert d["source_glb_overwritten"] is False
+          assert d["smooth_shaded_hair_mesh_count"] >= 100, d
+          assert d["subdivision_mesh_count"] > 0, d
+          print("V83 HAIR CANDIDATE QA PASS")
+          print("smooth hair meshes:", d["smooth_shaded_hair_mesh_count"])
+          print("subdivision meshes:", d["subdivision_mesh_count"])
+          print("Blender actions retained:", len(d["actions_after"]))
+          PY
+      - name: Upload editable candidate and all comparison previews
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: joko-chan-v83-editable-source
+          name: joko-chan-v83-hair-before-after
           path: out/*
           if-no-files-found: error
           retention-days: 30
