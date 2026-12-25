@@ -76,7 +76,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceOn = !voiceOn
                 prefs.edit().putBoolean("voice", voiceOn).apply()
                 text = if (voiceOn) "Voice: ON" else "Voice: OFF"
-                if (!voiceOn && ::tts.isInitialized) tts.stop()
+                if (!voiceOn) tts.stop()
             }
         }
         val chatButton = Button(this).apply {
@@ -132,8 +132,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun sendMessage() {
         val message = input.text.toString().trim()
-        if (message.isBlank() || requestInProgress) return
-        input.text.clear()
+        if (message.isEmpty() || requestInProgress) return
+        input.setText("")
         addBubble("Kamu: $message")
         askAI(message)
     }
@@ -141,45 +141,196 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addBubble(message: String) {
         runOnUiThread {
             val bubble = TextView(this).apply {
-                text = message
-                textSize = 15f
-                setTextColor(0xFFFFFFFF.toInt())
+                text = message; textSize = 15f; setTextColor(0xFFFFFFFF.toInt())
                 setPadding(12, 10, 12, 10)
             }
             chat.addView(bubble)
+            persistHistory()
             chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
         }
     }
 
+    private fun persistHistory() {
+        val history = JSONArray()
+        for (i in 0 until chat.childCount) {
+            val line = (chat.getChildAt(i) as? TextView)?.text?.toString() ?: continue
+            history.put(line)
+        }
+        prefs.edit().putString("chat_history", history.toString()).apply()
+    }
+
     private fun restoreHistory() {
-        val history = prefs.getString("history", "").orEmpty()
-        if (history.isNotBlank()) {
-            history.lineSequence().takeLast(60).forEach { addBubble(it) }
+        val raw = prefs.getString("chat_history", null) ?: return
+        try {
+            val history = JSONArray(raw)
+            for (i in 0 until history.length()) {
+                val line = history.optString(i)
+                if (line.isNotBlank()) chat.addView(TextView(this).apply {
+                    text = line; textSize = 15f; setTextColor(0xFFFFFFFF.toInt())
+                    setPadding(12, 10, 12, 10)
+                })
+            }
+        } catch (_: Exception) {
+            prefs.edit().remove("chat_history").apply()
         }
     }
 
     private fun accountDialog() {
-        val options = arrayOf("Login Google", "Status akun", "Aktifkan Owner", "Undang Shared User", "Terima undangan")
+        val email = AccountAuth.currentEmail()
+        if (email == null) {
+            startGoogleSignIn()
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle("Akun JOKO AI")
-            .setItems(options) { _, which ->
+            .setMessage("Login sebagai: $email")
+            .setItems(arrayOf("Periksa hak akses", "Aktifkan Owner", "Undang Shared User", "Terima undangan", "Daftarkan perangkat ini", "Verifikasi perangkat ini", "Kelola perangkat", "Keluar")) { _, which ->
                 when (which) {
-                    0 -> startGoogleSignIn()
-                    1 -> showAccountStatus()
-                    2 -> activateOwnerDialog()
-                    3 -> inviteSharedUser()
-                    4 -> acceptInviteDialog()
+                    0 -> showAccountStatus()
+                    1 -> bootstrapOwner()
+                    2 -> inviteSharedUser()
+                    3 -> acceptInviteDialog()
+                    4 -> registerThisDevice()
+                    5 -> verifyThisDevice()
+                    6 -> manageDevices()
+                    7 -> AccountAuth.signOut(this) {
+                        Toast.makeText(this, "Akun Google sudah keluar dari JOKO AI.", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
             .setNegativeButton("Tutup", null)
             .show()
     }
 
-    private fun activateOwnerDialog() {
+    private fun registerThisDevice() {
+        AccountAuth.registerCurrentDevice(this) { result ->
+            runOnUiThread {
+                result.onSuccess {
+                    Toast.makeText(this, "Perangkat ini berhasil didaftarkan.", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Gagal mendaftarkan perangkat: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun verifyThisDevice() {
+        AccountAuth.verifyCurrentDevice(this) { result ->
+            runOnUiThread {
+                result.onSuccess {
+                    Toast.makeText(this, "Perangkat ini aktif dan terdaftar.", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Verifikasi perangkat gagal: ${error.localizedMessage}. Jika belum terdaftar, daftarkan perangkat ini terlebih dahulu.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun manageDevices() {
+        AccountAuth.accessStatus { statusResult ->
+            statusResult.onFailure { error ->
+                runOnUiThread { Toast.makeText(this, "Tidak dapat memeriksa hak akses: ${error.localizedMessage}", Toast.LENGTH_LONG).show() }
+            }
+            statusResult.onSuccess { (role, status) ->
+                if (status != "active") {
+                    runOnUiThread { Toast.makeText(this, "Akun belum aktif.", Toast.LENGTH_LONG).show() }
+                } else if (role == "owner") {
+                    AccountAuth.listManagedAccounts(this) { accountsResult ->
+                        runOnUiThread {
+                            accountsResult.onSuccess { accounts ->
+                                val options = accounts.map { "${it["email"]} • ${it["role"]} • ${it["status"]}" }.toTypedArray()
+                                if (options.isEmpty()) {
+                                    Toast.makeText(this, "Belum ada akun terdaftar.", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    AlertDialog.Builder(this).setTitle("Pilih akun untuk melihat perangkat")
+                                        .setItems(options) { _, which ->
+                                            val uid = accounts[which]["uid"] as? String ?: return@setItems
+                                            showDevicesFor(uid, options[which])
+                                        }.setNegativeButton("Tutup", null).show()
+                                }
+                            }.onFailure { error ->
+                                Toast.makeText(this, "Gagal memuat akun: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                } else {
+                    showDevicesFor(null, "Perangkat saya")
+                }
+            }
+        }
+    }
+
+    private fun showDevicesFor(uid: String?, title: String) {
+        AccountAuth.listManagedDevices(this, uid) { result ->
+            runOnUiThread {
+                result.onSuccess { data ->
+                    val devices = data["devices"] as? List<*> ?: emptyList<Any>()
+                    val rows = devices.filterIsInstance<Map<*, *>>()
+                    if (rows.isEmpty()) {
+                        AlertDialog.Builder(this).setTitle("Perangkat").setMessage("Belum ada perangkat terdaftar.")
+                            .setPositiveButton("OK", null).show()
+                        return@onSuccess
+                    }
+                    val labels = rows.map { row ->
+                        "${row["label"] ?: "Android"} • ${row["status"] ?: "unknown"}\nID: ${row["deviceId"]}"
+                    }.toTypedArray()
+                    AlertDialog.Builder(this).setTitle(title)
+                        .setItems(labels) { _, which ->
+                            val row = rows[which]
+                            val deviceId = row["deviceId"] as? String ?: return@setItems
+                            val ownerUid = uid ?: (data["uid"] as? String) ?: return@setItems
+                            if (row["status"] == "revoked") {
+                                Toast.makeText(this, "Perangkat ini sudah dicabut.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                AlertDialog.Builder(this).setTitle("Cabut akses perangkat?")
+                                    .setMessage("Akses perangkat ini akan ditandai dicabut. Perangkat lain tidak diubah.")
+                                    .setPositiveButton("Cabut") { _, _ ->
+                                        AccountAuth.revokeDevice(this, ownerUid, deviceId) { revokeResult ->
+                                            runOnUiThread {
+                                                revokeResult.onSuccess {
+                                                    Toast.makeText(this, "Akses perangkat dicabut.", Toast.LENGTH_LONG).show()
+                                                    showDevicesFor(uid, title)
+                                                }.onFailure { error ->
+                                                    Toast.makeText(this, "Gagal mencabut akses: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .setNegativeButton("Batal", null).show()
+                            }
+                        }.setNegativeButton("Tutup", null).show()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Gagal memuat perangkat: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun bootstrapOwner() {
         AlertDialog.Builder(this)
-            .setTitle("Aktivasi Owner")
-            .setMessage("Aktivasi Owner membutuhkan undangan/otorisasi dari pengelola backend. Tidak dapat ditentukan hanya dari perangkat.")
-            .setPositiveButton("Mengerti", null)
+            .setTitle("Aktifkan Owner")
+            .setMessage("Server hanya akan menerima akun Google terverifikasi yang emailnya sudah dikonfigurasi sebagai Owner. Akun lain akan ditolak.")
+            .setPositiveButton("Lanjutkan") { _, _ ->
+                AccountAuth.bootstrapOwner { result ->
+                    runOnUiThread {
+                        result.onSuccess {
+                            AccountAuth.registerCurrentDevice(this) { registration ->
+                                runOnUiThread {
+                                    registration.onSuccess {
+                                        Toast.makeText(this, "Owner aktif dan perangkat ini sudah didaftarkan.", Toast.LENGTH_LONG).show()
+                                        showAccountStatus()
+                                    }.onFailure { error ->
+                                        Toast.makeText(this, "Owner aktif, tetapi registrasi perangkat gagal: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        }.onFailure { error ->
+                            Toast.makeText(this, "Aktivasi Owner ditolak/gagal: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Batal", null)
             .show()
     }
 
@@ -316,9 +467,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setText(SecureApiKey.read(this@MainActivity))
         }
         box.addView(key)
-
         box.addView(TextView(this).apply {
-            text = "Pilih suara yang benar-benar tersedia pada mesin TTS perangkat:"
+            text = "Pilih suara yang tersedia pada mesin TTS perangkat:"
             textSize = 13f
             setPadding(0, 12, 0, 6)
         })
@@ -333,9 +483,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
         )
         val options = mutableListOf(TtsVoiceOption(null, "Otomatis • Bahasa Indonesia"))
-        voicesToShow.forEach { voice ->
-            options.add(TtsVoiceOption(voice, describeVoice(voice)))
-        }
+        voicesToShow.forEach { voice -> options.add(TtsVoiceOption(voice, describeVoice(voice))) }
 
         val voiceSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(
@@ -349,16 +497,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         box.addView(voiceSpinner)
 
-        val voiceInfo = TextView(this).apply {
+        box.addView(TextView(this).apply {
             text = if (voicesToShow.isEmpty()) {
-                "Belum ada daftar voice yang dilaporkan mesin TTS. Periksa mesin Text-to-Speech di pengaturan Android."
+                "Mesin TTS belum melaporkan voice yang tersedia. Periksa pengaturan Text-to-Speech Android."
             } else {
-                "Daftar di atas adalah voice bawaan/terpasang di HP. Paket suara anime F1–F5 belum ada di APK ini, jadi tidak akan ditampilkan sebagai pilihan palsu."
+                "Pilihan ini berasal dari voice yang sudah terpasang di HP. Paket suara anime F1–F5 belum dimasukkan ke APK ini."
             }
             textSize = 12f
             setPadding(0, 6, 0, 6)
-        }
-        box.addView(voiceInfo)
+        })
 
         box.addView(Button(this).apply {
             text = "Coba suara yang dipilih"
@@ -409,11 +556,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun describeVoice(voice: Voice): String {
+        val name = voice.name.lowercase(Locale.ROOT)
         val genderLabel = when {
             isLikelyFemaleVoice(voice) -> "perempuan"
-            voice.name.lowercase(Locale.ROOT).let {
-                it.contains("male") || it.contains("man") || it.contains("masculine")
-            } -> "laki-laki"
+            name.contains("male") || name.contains("man") || name.contains("masculine") -> "laki-laki"
             else -> "gender tidak ditandai"
         }
         return "${voice.locale.toLanguageTag()} • $genderLabel • ${voice.name}"
@@ -429,8 +575,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        // Legacy preference: prefer a clearly labelled Indonesian female voice,
-        // but never silently substitute an arbitrary (possibly male) voice.
+        // Only auto-select a clearly labelled Indonesian female voice.
+        // Never silently replace the requested female profile with an arbitrary voice.
         val femaleIndonesian = available.firstOrNull {
             it.locale.language == "id" && isLikelyFemaleVoice(it)
         }
@@ -515,11 +661,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 AccountAuth.completeSignIn(this, data) { result ->
                     runOnUiThread {
                         result.onSuccess { email ->
-                            Toast.makeText(this, "Login Google berhasil: $email", Toast.LENGTH_LONG).show()
-                            showAccountStatus()
-                        }.onFailure { error ->
-                            Toast.makeText(this, "Login Google gagal: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
-                        }
+                                Toast.makeText(this, "Login Google berhasil: $email", Toast.LENGTH_LONG).show()
+                                showAccountStatus()
+                            }.onFailure { error -> Toast.makeText(this, "Login Google gagal: ${error.localizedMessage}", Toast.LENGTH_LONG).show() }
                     }
                 }
             }
