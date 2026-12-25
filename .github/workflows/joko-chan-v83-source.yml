@@ -1,5 +1,12 @@
 name: Prepare JOKO-CHAN v83 Blender Source
 on:
+  push:
+    branches:
+      - feature/gemini-3.5-flash-lite-filament
+    paths:
+      - "assets/source/joko-chan-v82.glb"
+      - ".github/workflows/joko-chan-v83-source.yml"
+      - "tools/3d/import_v82_for_v83.py"
   workflow_dispatch:
     inputs:
       source_glb:
@@ -18,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate v82 source
         env:
-          SOURCE_GLB: ${{ inputs.source_glb }}
+          SOURCE_GLB: ${{ inputs.source_glb || 'assets/source/joko-chan-v82.glb' }}
         run: |
           set -euo pipefail
           test -f "$SOURCE_GLB"
@@ -43,7 +50,7 @@ jobs:
           sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libice6 libegl1
       - name: Import validated v82 and save editable Blender source
         env:
-          SOURCE_GLB: ${{ inputs.source_glb }}
+          SOURCE_GLB: ${{ inputs.source_glb || 'assets/source/joko-chan-v82.glb' }}
         run: |
           set -o pipefail
           mkdir -p out
