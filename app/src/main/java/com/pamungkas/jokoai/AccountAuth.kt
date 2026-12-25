@@ -111,7 +111,8 @@ object AccountAuth {
     }
 
     fun listManagedDevices(activity: Activity, uid: String? = null, onResult: (Result<Map<*, *>>) -> Unit) {
-        val args = mutableMapOf<String, Any>("deviceId" to deviceId(activity))\n        if (!uid.isNullOrBlank()) args["uid"] = uid
+        val args = mutableMapOf<String, Any>("deviceId" to deviceId(activity))
+        if (!uid.isNullOrBlank()) args["uid"] = uid
         FirebaseFunctions.getInstance().getHttpsCallable("listManagedDevices")
             .call(args)
             .addOnSuccessListener { result ->
