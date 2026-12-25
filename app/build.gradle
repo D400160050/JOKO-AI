@@ -12,8 +12,9 @@ android {
         // Tuned for sideloaded use on POCO F7 / HyperOS 2.0.204.0.
         // Keep targetSdk 33 for this prototype's existing permission flow; review before Play release.
         targetSdk 33
-        versionCode 3
-        versionName '0.3-poco-f7'
+        versionCode 4
+        versionName '0.4.0-local-ai'
+        ndk { abiFilters 'arm64-v8a' }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
