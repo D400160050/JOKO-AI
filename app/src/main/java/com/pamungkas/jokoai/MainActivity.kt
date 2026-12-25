@@ -20,6 +20,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.Executors
 import com.google.ai.edge.litertlm.Backend
@@ -48,13 +49,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private data class TtsVoiceOption(val voice: Voice?, val label: String)
 
     companion object {
-        private const val LOCAL_MODEL_FILE = "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm"
+        private const val LOCAL_MODEL_FILE = "gemma-4-E2B-it.litertlm"
+        // Pin the model revision so the checksum remains stable and downloads are reproducible.
         private const val LOCAL_MODEL_URL =
-            "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm"
-        private const val MIN_LOCAL_MODEL_BYTES = 250L * 1024L * 1024L
-        private const val MAX_LOCAL_MODEL_BYTES = 400L * 1024L * 1024L
+            "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/9472425c4886465203b5785cc4cf8a70e9b4f991/gemma-4-E2B-it.litertlm"
+        private const val LOCAL_MODEL_SHA256 =
+            "ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42"
+        private const val MIN_LOCAL_MODEL_BYTES = 2300L * 1024L * 1024L
+        private const val MAX_LOCAL_MODEL_BYTES = 2800L * 1024L * 1024L
         private const val MAX_CONTEXT_TOKENS = 2048
-        private const val MAX_OUTPUT_TOKENS = 384
+        private const val MAX_OUTPUT_TOKENS = 512
         private const val TAG = "JokoLocalAI"
     }
 
@@ -78,7 +82,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buildUi()
         requestNotificationPermissionIfNeeded()
         restoreHistory()
-        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. AI lokal gratis bisa disiapkan lewat tombol di bawah; model hanya diunduh satu kali.")
+        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. Gemma 4 lokal bisa disiapkan lewat tombol di bawah; model hanya diunduh satu kali.")
         setLocalAiStatus(if (isLocalModelFileValid(File(filesDir, LOCAL_MODEL_FILE))) "Model AI lokal tersedia • offline" else "AI lokal belum disiapkan • tidak perlu API key")
     }
 
@@ -137,7 +141,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         base.addView(aiStatusLabel, LinearLayout.LayoutParams(-1, -2))
 
         prepareAiButton = Button(this).apply {
-            text = "Siapkan AI Lokal • unduh ±328 MB"
+            text = "Siapkan Gemma 4 • unduh ±2,58 GB"
             setOnClickListener { prepareLocalAI() }
         }
         base.addView(prepareAiButton, LinearLayout.LayoutParams(-1, -2))
@@ -640,7 +644,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this)
             .setTitle("Siapkan AI Lokal Gratis")
             .setMessage(
-                "JOKO akan mengunduh model Qwen3-0.6B INT4 sekitar 328 MiB satu kali. " +
+                "JOKO akan mengunduh model Gemma 4 E2B sekitar 2,58 GB satu kali. " +
                     "Sesudah itu, chat diproses langsung di HP dan bisa dipakai offline. " +
                     "Gunakan Wi-Fi dan pastikan ruang penyimpanan mencukupi."
             )
@@ -659,7 +663,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this)
             .setTitle("Unduh AI Lokal")
             .setMessage(
-                "Model Qwen3-0.6B INT4 berukuran sekitar 328 MiB. Model disimpan di perangkat " +
+                "Model Gemma 4 E2B berukuran sekitar 2,58 GB. Model disimpan di perangkat " +
                     "dan hanya perlu diunduh sekali. Setelah siap, JOKO dapat menjawab tanpa API key " +
                     "dan tanpa koneksi internet."
             )
@@ -683,7 +687,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val answer = if (prompt == null) {
                     null
                 } else {
-                    setLocalAiStatus("Qwen3 sedang memproses pesan di perangkat...")
+                    setLocalAiStatus("Gemma 4 sedang memproses pesan di perangkat...")
                     localAiConversation?.sendMessage(
                         prompt,
                         thinkingConfig = ThinkingConfig(enableThinking = false),
@@ -725,7 +729,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun setLocalAiUiBusy(busy: Boolean) {
         if (::prepareAiButton.isInitialized) {
             prepareAiButton.isEnabled = !busy
-            prepareAiButton.text = if (busy) "Menyiapkan AI lokal..." else "Siapkan AI Lokal • unduh ±328 MB"
+            prepareAiButton.text = if (busy) "Menyiapkan AI lokal..." else "Siapkan Gemma 4 • unduh ±2,58 GB"
         }
         if (::sendButton.isInitialized) sendButton.isEnabled = !busy
         if (::speechButton.isInitialized) speechButton.isEnabled = !busy
@@ -776,6 +780,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             var downloaded = 0L
             var lastPercent = -1
+            val sha256 = MessageDigest.getInstance("SHA-256")
             connection.inputStream.use { inputStream ->
                 FileOutputStream(temporary).use { outputStream ->
                     val buffer = ByteArray(128 * 1024)
@@ -788,17 +793,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             throw IOException("Ukuran unduhan model tidak wajar.")
                         }
                         outputStream.write(buffer, 0, count)
+                        sha256.update(buffer, 0, count)
 
                         val status = if (expectedBytes > 0) {
                             val percent = ((downloaded * 100L) / expectedBytes).toInt().coerceIn(0, 100)
                             if (percent != lastPercent) {
                                 lastPercent = percent
-                                "Mengunduh model AI lokal: $percent%"
+                                "Mengunduh Gemma 4: $percent%"
                             } else null
                         } else {
                             if (downloaded / (10L * 1024L * 1024L) !=
                                 (downloaded - count) / (10L * 1024L * 1024L)
-                            ) "Mengunduh model AI lokal: ${downloaded / (1024L * 1024L)} MiB" else null
+                            ) "Mengunduh Gemma 4: ${downloaded / (1024L * 1024L)} MiB" else null
                         }
                         if (status != null) setLocalAiStatus(status)
                     }
@@ -810,7 +816,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 throw IOException("Unduhan belum lengkap ($downloaded dari $expectedBytes byte).")
             }
             if (downloaded !in MIN_LOCAL_MODEL_BYTES..MAX_LOCAL_MODEL_BYTES) {
-                throw IOException("Ukuran file model tidak sesuai. Unduh ulang dengan koneksi stabil.")
+                throw IOException("Ukuran file Gemma 4 tidak sesuai. Unduh ulang dengan koneksi stabil.")
+            }
+            val actualSha256 = sha256.digest().joinToString("") { byte ->
+                "%02x".format(byte.toInt() and 0xff)
+            }
+            if (!actualSha256.equals(LOCAL_MODEL_SHA256, ignoreCase = true)) {
+                throw IOException("Checksum Gemma 4 tidak cocok. File unduhan ditolak demi keamanan.")
             }
             if (!temporary.renameTo(target)) {
                 throw IOException("Model sudah diunduh tetapi tidak dapat dipindahkan ke penyimpanan aplikasi.")
@@ -827,7 +839,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun initializeLocalAi(modelFile: File, currentPrompt: String?) {
         if (localAiConversation != null) return
 
-        setLocalAiStatus("Memuat model Qwen3 di perangkat...")
+        setLocalAiStatus("Memuat model Gemma 4 di perangkat...")
         val candidateEngine = Engine(
             EngineConfig(
                 modelPath = modelFile.absolutePath,
