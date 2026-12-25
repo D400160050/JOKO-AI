@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import android.util.Log
 import android.view.View
 import android.widget.*
 import org.json.JSONArray
@@ -17,6 +18,21 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlin.concurrent.thread
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -33,6 +49,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private data class TtsVoiceOption(val voice: Voice?, val label: String)
 
+    companion object {
+        private const val LOCAL_MODEL_FILE = "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm"
+        private const val LOCAL_MODEL_URL =
+            "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm"
+        private const val MIN_LOCAL_MODEL_BYTES = 250L * 1024L * 1024L
+        private const val MAX_LOCAL_MODEL_BYTES = 400L * 1024L * 1024L
+        private const val MAX_CONTEXT_TOKENS = 2048
+        private const val MAX_OUTPUT_TOKENS = 384
+        private const val TAG = "JokoLocalAI"
+    }
+
+    private lateinit var aiStatusLabel: TextView
+    private lateinit var prepareAiButton: Button
+    private val localAiExecutor = Executors.newSingleThreadExecutor()
+    // Native Engine and Conversation are only touched by localAiExecutor.
+    private var localAiEngine: Engine? = null
+    private var localAiConversation: Conversation? = null
+    private var modelPreparationInProgress = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         initializeApp()
@@ -45,7 +80,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buildUi()
         requestNotificationPermissionIfNeeded()
         restoreHistory()
-        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. Masukkan Gemini API key melalui Pengaturan untuk mulai ngobrol.")
+        if (chat.childCount == 0) addBubble("JOKO-CHAN: Halo! Aku JOKO. AI lokal gratis bisa disiapkan lewat tombol di bawah; model hanya diunduh satu kali.")
+        setLocalAiStatus(if (isLocalModelFileValid(File(filesDir, LOCAL_MODEL_FILE))) "Model AI lokal tersedia • offline" else "AI lokal belum disiapkan • tidak perlu API key")
     }
 
     private fun buildUi() {
@@ -94,6 +130,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(Button(this).apply { text = "Akun Google"; setOnClickListener { accountDialog() } }, LinearLayout.LayoutParams(0, -2, 1f))
         base.addView(controls)
 
+        aiStatusLabel = TextView(this).apply {
+            text = "AI lokal belum disiapkan • tidak perlu API key"
+            textSize = 12f
+            setTextColor(0xFFBDA8FF.toInt())
+            setPadding(4, 8, 4, 2)
+        }
+        base.addView(aiStatusLabel, LinearLayout.LayoutParams(-1, -2))
+
+        prepareAiButton = Button(this).apply {
+            text = "Siapkan AI Lokal • unduh ±328 MB"
+            setOnClickListener { prepareLocalAI() }
+        }
+        base.addView(prepareAiButton, LinearLayout.LayoutParams(-1, -2))
+
         chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         chatScroll = ScrollView(this).apply { addView(chat) }
         base.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -132,7 +182,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun sendMessage() {
         val message = input.text.toString().trim()
-        if (message.isEmpty() || requestInProgress) return
+        if (message.isEmpty() || requestInProgress || modelPreparationInProgress) return
         input.setText("")
         addBubble("Kamu: $message")
         askAI(message)
@@ -583,10 +633,272 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun askAI(prompt: String) {
-        addBubble(
-            "JOKO-CHAN: Chat AI online sedang dinonaktifkan. Fitur percakapan dan suara JOKO " +
-                "tetap ada, tetapi koneksi ke penyedia AI perlu ditinjau agar sesuai dengan ketentuan penggunaannya."
+        val modelFile = File(filesDir, LOCAL_MODEL_FILE)
+        if (isLocalModelFileValid(modelFile)) {
+            startLocalAI(prompt)
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Siapkan AI Lokal Gratis")
+            .setMessage(
+                "JOKO akan mengunduh model Qwen3-0.6B INT4 sekitar 328 MiB satu kali. " +
+                    "Sesudah itu, chat diproses langsung di HP dan bisa dipakai offline. " +
+                    "Gunakan Wi-Fi dan pastikan ruang penyimpanan mencukupi."
+            )
+            .setPositiveButton("Unduh & lanjutkan") { _, _ -> startLocalAI(prompt) }
+            .setNegativeButton("Nanti", null)
+            .show()
+    }
+
+    private fun prepareLocalAI() {
+        if (requestInProgress || modelPreparationInProgress) return
+        val modelFile = File(filesDir, LOCAL_MODEL_FILE)
+        if (isLocalModelFileValid(modelFile)) {
+            startLocalAI(null)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Unduh AI Lokal")
+            .setMessage(
+                "Model Qwen3-0.6B INT4 berukuran sekitar 328 MiB. Model disimpan di perangkat " +
+                    "dan hanya perlu diunduh sekali. Setelah siap, JOKO dapat menjawab tanpa API key " +
+                    "dan tanpa koneksi internet."
+            )
+            .setPositiveButton("Unduh model") { _, _ -> startLocalAI(null) }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun startLocalAI(prompt: String?) {
+        if (requestInProgress || modelPreparationInProgress) return
+        modelPreparationInProgress = true
+        requestInProgress = prompt != null
+        setLocalAiUiBusy(true)
+        setLocalAiStatus(if (prompt == null) "Menyiapkan AI lokal..." else "JOKO sedang menyiapkan AI lokal...")
+
+        localAiExecutor.execute {
+            try {
+                val modelFile = ensureLocalModel()
+                initializeLocalAi(modelFile)
+
+                val answer = if (prompt == null) {
+                    null
+                } else {
+                    setLocalAiStatus("Qwen3 sedang memproses pesan di perangkat...")
+                    localAiConversation?.sendMessage(
+                        prompt,
+                        thinkingConfig = ThinkingConfig(enableThinking = false),
+                        maxOutputToken = MAX_OUTPUT_TOKENS
+                    )?.toString()?.trim().orEmpty()
+                        .ifBlank { "Maaf, model lokal belum menghasilkan jawaban. Coba dengan pertanyaan yang lebih singkat." }
+                }
+
+                runOnUiThread {
+                    modelPreparationInProgress = false
+                    requestInProgress = false
+                    setLocalAiUiBusy(false)
+                    setLocalAiStatus("AI lokal siap • berjalan offline")
+                    if (!answer.isNullOrBlank()) {
+                        addBubble("JOKO-CHAN: $answer")
+                        if (voiceOn && !isFinishing && ::tts.isInitialized) {
+                            try {
+                                tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "joko-answer")
+                            } catch (error: Exception) {
+                                Log.w(TAG, "TTS playback failed", error)
+                            }
+                        }
+                    }
+                }
+            } catch (error: Throwable) {
+                Log.e(TAG, "Local AI preparation or inference failed", error)
+                runOnUiThread {
+                    modelPreparationInProgress = false
+                    requestInProgress = false
+                    setLocalAiUiBusy(false)
+                    setLocalAiStatus("AI lokal belum siap • periksa ruang penyimpanan atau coba lagi")
+                    val detail = error.localizedMessage ?: error.javaClass.simpleName
+                    addBubble("JOKO-CHAN: AI lokal gagal disiapkan: $detail")
+                }
+            }
+        }
+    }
+
+    private fun setLocalAiUiBusy(busy: Boolean) {
+        if (::prepareAiButton.isInitialized) {
+            prepareAiButton.isEnabled = !busy
+            prepareAiButton.text = if (busy) "Menyiapkan AI lokal..." else "Siapkan AI Lokal • unduh ±328 MB"
+        }
+        if (::sendButton.isInitialized) sendButton.isEnabled = !busy
+        if (::speechButton.isInitialized) speechButton.isEnabled = !busy
+    }
+
+    private fun setLocalAiStatus(message: String) {
+        runOnUiThread {
+            if (::aiStatusLabel.isInitialized && !isFinishing) {
+                aiStatusLabel.text = message
+            }
+        }
+    }
+
+    private fun isLocalModelFileValid(file: File): Boolean {
+        return file.isFile &&
+            file.length() in MIN_LOCAL_MODEL_BYTES..MAX_LOCAL_MODEL_BYTES
+    }
+
+    private fun ensureLocalModel(): File {
+        val target = File(filesDir, LOCAL_MODEL_FILE)
+        if (isLocalModelFileValid(target)) return target
+
+        if (target.exists() && !target.delete()) {
+            throw IOException("File model lama tidak dapat dihapus.")
+        }
+
+        val temporary = File(filesDir, "$LOCAL_MODEL_FILE.download")
+        if (temporary.exists()) temporary.delete()
+
+        val connection = (URL(LOCAL_MODEL_URL).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 30000
+            readTimeout = 120000
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "JOKO-AI-Android")
+        }
+
+        try {
+            val responseCode = connection.responseCode
+            if (responseCode !in 200..299) {
+                throw IOException("Server model mengembalikan HTTP $responseCode.")
+            }
+
+            val expectedBytes = connection.contentLengthLong
+            if (expectedBytes > MAX_LOCAL_MODEL_BYTES) {
+                throw IOException("Ukuran model melebihi batas yang diharapkan.")
+            }
+
+            var downloaded = 0L
+            var lastPercent = -1
+            connection.inputStream.use { inputStream ->
+                FileOutputStream(temporary).use { outputStream ->
+                    val buffer = ByteArray(128 * 1024)
+                    while (true) {
+                        val count = inputStream.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        downloaded += count
+                        if (downloaded > MAX_LOCAL_MODEL_BYTES) {
+                            throw IOException("Ukuran unduhan model tidak wajar.")
+                        }
+                        outputStream.write(buffer, 0, count)
+
+                        val status = if (expectedBytes > 0) {
+                            val percent = ((downloaded * 100L) / expectedBytes).toInt().coerceIn(0, 100)
+                            if (percent != lastPercent) {
+                                lastPercent = percent
+                                "Mengunduh model AI lokal: $percent%"
+                            } else null
+                        } else {
+                            if (downloaded / (10L * 1024L * 1024L) !=
+                                (downloaded - count) / (10L * 1024L * 1024L)
+                            ) "Mengunduh model AI lokal: ${downloaded / (1024L * 1024L)} MiB" else null
+                        }
+                        if (status != null) setLocalAiStatus(status)
+                    }
+                    outputStream.fd.sync()
+                }
+            }
+
+            if (expectedBytes > 0 && downloaded != expectedBytes) {
+                throw IOException("Unduhan belum lengkap ($downloaded dari $expectedBytes byte).")
+            }
+            if (downloaded !in MIN_LOCAL_MODEL_BYTES..MAX_LOCAL_MODEL_BYTES) {
+                throw IOException("Ukuran file model tidak sesuai. Unduh ulang dengan koneksi stabil.")
+            }
+            if (!temporary.renameTo(target)) {
+                throw IOException("Model sudah diunduh tetapi tidak dapat dipindahkan ke penyimpanan aplikasi.")
+            }
+            return target
+        } catch (error: Exception) {
+            temporary.delete()
+            throw error
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun initializeLocalAi(modelFile: File) {
+        if (localAiConversation != null) return
+
+        setLocalAiStatus("Memuat model Qwen3 di perangkat...")
+        val candidateEngine = Engine(
+            EngineConfig(
+                modelPath = modelFile.absolutePath,
+                backend = Backend.CPU(threadCount = 4),
+                maxNumTokens = MAX_CONTEXT_TOKENS,
+                cacheDir = cacheDir.absolutePath
+            )
         )
+        // Initialization blocks, so this method is called only by localAiExecutor.
+        // Never store or close an Engine whose initialize() call failed.
+        candidateEngine.initialize()
+
+        try {
+            val conversation = candidateEngine.createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(
+                        "Kamu adalah JOKO-CHAN, asisten pribadi yang ramah, ceria, dan membantu. " +
+                            "Gunakan bahasa Indonesia secara natural kecuali pengguna meminta bahasa lain. " +
+                            "Jawab dengan jelas dan tidak mengarang fakta. Jika tidak tahu, katakan tidak tahu. " +
+                            "Jangan memberikan panduan untuk tindakan berbahaya atau melanggar hukum."
+                    ),
+                    initialMessages = loadLocalConversationHistory(),
+                    samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.7),
+                    thinkingConfig = ThinkingConfig(enableThinking = false),
+                    maxOutputToken = MAX_OUTPUT_TOKENS
+                )
+            )
+            localAiEngine = candidateEngine
+            localAiConversation = conversation
+        } catch (error: Throwable) {
+            candidateEngine.close()
+            throw error
+        }
+    }
+
+    private fun loadLocalConversationHistory(): List<Message> {
+        val result = mutableListOf<Message>()
+        val raw = prefs.getString("chat_history", null)
+        if (!raw.isNullOrBlank()) {
+            try {
+                val history = JSONArray(raw)
+                val messages = mutableListOf<Message>()
+                for (i in 0 until history.length()) {
+                    val line = history.optString(i).trim()
+                    when {
+                        line.startsWith("Kamu:") -> {
+                            val content = line.removePrefix("Kamu:").trim()
+                            if (content.isNotBlank()) messages.add(Message.user(content))
+                        }
+                        line.startsWith("JOKO-CHAN:") &&
+                            !line.contains("sedang menyiapkan AI lokal") &&
+                            !line.contains("AI lokal gagal disiapkan") &&
+                            !line.contains("Chat AI online sedang dinonaktifkan") -> {
+                            val content = line.removePrefix("JOKO-CHAN:").trim()
+                            if (content.isNotBlank()) messages.add(Message.model(content))
+                        }
+                    }
+                }
+                result.addAll(messages.takeLast(10))
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not restore local model conversation history", error)
+            }
+        }
+
+        if (result.none { it.role == com.google.ai.edge.litertlm.Role.USER }) {
+            result.add(Message.user("Halo JOKO."))
+            result.add(Message.model("Halo! Aku JOKO-CHAN. Ada yang ingin kamu bahas?"))
+        }
+        return result
     }
 
     private fun startSpeech() {
@@ -676,6 +988,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
+        localAiExecutor.execute {
+            try {
+                localAiConversation?.close()
+                localAiConversation = null
+            } catch (error: Exception) {
+                Log.w(TAG, "Closing local conversation failed", error)
+            }
+            try {
+                localAiEngine?.takeIf { it.isInitialized() }?.close()
+                localAiEngine = null
+            } catch (error: Exception) {
+                Log.w(TAG, "Closing local AI engine failed", error)
+            }
+        }
+        localAiExecutor.shutdown()
         super.onDestroy()
     }
 }
