@@ -35,7 +35,7 @@ def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--glb", default="assets/source/joko-chan-v82.glb")
     p.add_argument("--out-dir", default="out")
-    return p.parse_args()
+    return p.parse_args(argv)
 
 def sha256(path):
     h = hashlib.sha256()
