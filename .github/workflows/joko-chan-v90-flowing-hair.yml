@@ -87,7 +87,8 @@ jobs:
           assert r["materials_preserved"] and r["rig_preserved"]
           assert r["actions_before"] == r["actions_after"]
           assert r["target_mesh_count"] >= 30
-          assert r["hidden_bulky_mesh_count"] == 0\n          assert r["all_target_meshes_visible"] is True
+          assert r["hidden_bulky_mesh_count"] == 0
+          assert r["all_target_meshes_visible"] is True
           assert r["modified_vertex_count"] > 10000
           for k in ("before_previews","after_previews"):
               for p in r[k].values(): assert os.path.getsize(p) > 1000, p
