@@ -38,7 +38,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           mkdir -p out
-          blender -b --factory-startup --python-exit-code 1 --python tools/3d/refine_back_hair_v101.py -- --glb assets/source/joko-chan-v82.glb --out-dir out 2>&1 | tee out/v101-attached-hair-build.log
+          blender -b --factory-startup --python-exit-code 1 --python tools/3d/refine_back_hair_v101.py 2>&1 | tee out/v101-attached-hair-build.log
           test -s out/joko-chan-v101-attached-hair-candidate.blend
           test -s out/joko-chan-v101-attached-hair-report.json
       - name: Create before and after contact sheets
