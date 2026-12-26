@@ -1,4 +1,4 @@
-name: JOKO-CHAN v104 Strand Flow Candidate
+name: JOKO-CHAN v104 Parented Roots Candidate
 on:
   push:
     branches:
@@ -87,7 +87,8 @@ jobs:
           assert r["armature_bones_preserved"] is True
           assert r["materials_preserved"] is True
           assert r["all_new_roots_projected_to_scalp"] is True
-          assert r["scalp_parent_name"] is not None\n          assert r["root_attachment_mode"] in ("scalp-skin-weights", "head-controller-parent-with-progressive-hair-bone-influence")
+          assert r["scalp_parent_name"] is not None
+          assert r["root_attachment_mode"] in ("scalp-skin-weights", "head-controller-parent-with-progressive-hair-bone-influence")
           assert r["max_side_root_projection_distance"] < 0.20
           assert r["max_back_root_projection_distance"] < 0.20
           assert len(r["actions_after"]) == 14
