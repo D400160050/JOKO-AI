@@ -91,6 +91,8 @@ jobs:
           assert r["modified_vertex_count"] > 15000
           assert r["generated_cascade_mesh_count"] == 8
           assert r["generated_cascade_vertex_count"] >= 1000
+          assert r["generated_cascade_armature_modifier_count"] == 8
+          assert len(r["generated_cascade_vertex_groups"]) == 6
           for k in ("before_previews","after_previews"):
               for p in r[k].values(): assert os.path.getsize(p) > 1000, p
           for name in ("joko-chan-v92-flowing-locks-before-contact-sheet.png",
