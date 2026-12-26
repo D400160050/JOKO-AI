@@ -106,6 +106,23 @@ def nearest_head_hit(surface_trees, query, head_center):
     return best
 
 
+def catmull_rom(points, t):
+    n = len(points) - 1
+    s = max(0.0, min(0.999999, t)) * n
+    i = min(int(s), n - 1)
+    u = s - i
+    p0 = points[max(i - 1, 0)]
+    p1 = points[i]
+    p2 = points[i + 1]
+    p3 = points[min(i + 2, n)]
+    return 0.5 * (
+        (2.0 * p1) +
+        (-p0 + p2) * u +
+        (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * (u * u) +
+        (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * (u * u * u)
+    )
+
+
 def make_surface(name, scene, armature, surface_trees, head_center,
                  scalp_parent, rows, cols, point_fn, material, thickness,
                  conform_until=0.68, max_projection_distance=0.60):
