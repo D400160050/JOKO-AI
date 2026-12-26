@@ -345,6 +345,7 @@ def main():
         "after_previews": {k: base + "_after_" + k + ".png" for k in cameras},
         "candidate_blend": blend_path,
         "glb_export_status": "deferred_to_preserve_animation_actions",
+        "glb_export_error": None,
         "review_status": "visual candidate; inspect all five views before runtime approval"
     }
     report_path = os.path.join(out_dir, "joko-chan-v100-flowing-hair-report.json")
