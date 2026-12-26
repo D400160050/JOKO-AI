@@ -224,7 +224,7 @@ def make_back_strands(scene, armature, tree, material, highlight):
         xoff = -0.285 + 0.570 * u
         phase = idx * 0.37
         fine = idx in (0, 4, 8, 12, 16)
-        width = 0.010 if fine else (0.017 + 0.004 * (0.5 + 0.5 * math.sin(idx * 1.7))
+        width = 0.010 if fine else (0.017 + 0.004 * (0.5 + 0.5 * math.sin(idx * 1.7)))
         anchor, normal, dist = project_to_scalp(
             tree, Vector((xoff, 0.205, 1.805))
         )
