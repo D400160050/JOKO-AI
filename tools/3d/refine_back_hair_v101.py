@@ -33,8 +33,8 @@ def parse_args():
     import sys
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser()
-    p.add_argument("--glb", required=True)
-    p.add_argument("--out-dir", required=True)
+    p.add_argument("--glb", default="assets/source/joko-chan-v82.glb")
+    p.add_argument("--out-dir", default="out")
     return p.parse_args()
 
 def sha256(path):
