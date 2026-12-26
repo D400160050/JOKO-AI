@@ -1,8 +1,8 @@
-name: JOKO-CHAN v102 Attached Hair Candidate
+name: JOKO-CHAN v102 Strand Flow Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v102-attached-roots
+      - review/joko-chan-v102-strand-flow
     paths:
       - "tools/3d/refine_back_hair_v102.py"
       - ".github/workflows/joko-chan-v102-strand-flow.yml"
@@ -119,7 +119,8 @@ jobs:
               assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
               assert r["glb_export_error"] is None
           print("V102 STRAND FLOW QA PASS")
-          print("original meshes:",r["original_mesh_count"],"created hair meshes:",r["created_mesh_count"])\n          print("max root projection distances:",r["max_side_root_projection_distance"],r["max_back_root_projection_distance"])
+          print("original meshes:",r["original_mesh_count"],"created hair meshes:",r["created_mesh_count"])
+          print("max root projection distances:",r["max_side_root_projection_distance"],r["max_back_root_projection_distance"])
           print("BLEND retained with source actions:",len(r["actions_after"]))
           print("GLB export status:",r["glb_export_status"])
           print("source hash unchanged:",r["source_sha256_before"] == r["source_sha256_after"])
