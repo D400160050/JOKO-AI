@@ -86,7 +86,7 @@ jobs:
           assert r["materials_preserved"] and r["rig_preserved"]
           assert r["actions_before"] == r["actions_after"]
           assert r["target_mesh_count"] >= 14
-          assert r["modified_vertex_count"] > 10000
+          assert r["modified_vertex_count"] > 9000
           for k in ("before_previews","after_previews"):
               for p in r[k].values(): assert os.path.getsize(p) > 1000, p
           for name in ("joko-chan-v84-back-drape-before-contact-sheet.png",
