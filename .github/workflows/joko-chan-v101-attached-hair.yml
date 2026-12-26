@@ -1,8 +1,8 @@
-name: JOKO-CHAN v101 Flowing Hair Candidate
+name: JOKO-CHAN v101 Attached Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v101-natural-hair
+      - review/joko-chan-v101-attached-roots
     paths:
       - "tools/3d/refine_back_hair_v101.py"
       - ".github/workflows/joko-chan-v101-attached-hair.yml"
@@ -118,7 +118,7 @@ jobs:
           else:
               assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
               assert r["glb_export_error"] is None
-          print("V101 FLOWING HAIR QA PASS")
+          print("V101 ATTACHED HAIR QA PASS")
           print("original meshes:",r["original_mesh_count"],"created hair meshes:",r["created_mesh_count"])\n          print("max root projection distances:",r["max_side_root_projection_distance"],r["max_back_root_projection_distance"])
           print("BLEND retained with source actions:",len(r["actions_after"]))
           print("GLB export status:",r["glb_export_status"])
