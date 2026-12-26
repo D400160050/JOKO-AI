@@ -1,6 +1,7 @@
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
+    id 'com.google.gms.google-services'
 }
 android {
     namespace 'com.pamungkas.jokoai'
@@ -11,14 +12,21 @@ android {
         // Tuned for sideloaded use on POCO F7 / HyperOS 2.0.204.0.
         // Keep targetSdk 33 for this prototype's existing permission flow; review before Play release.
         targetSdk 33
-        versionCode 3
-        versionName '0.3-poco-f7'
+        versionCode 6
+        versionName '0.6.0-gemini-3.5-flash-lite'
+        ndk { abiFilters 'arm64-v8a' }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = '17'
-    }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+dependencies {
+    implementation platform('com.google.firebase:firebase-bom:34.1.0')
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.android.gms:play-services-auth:21.3.0'
+    implementation 'com.google.firebase:firebase-functions'
+    implementation 'com.google.android.filament:filament-utils-android:1.71.3'
 }

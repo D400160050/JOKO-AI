@@ -1,7 +1,7 @@
 # JOKO AI — Android project
 
 Android package: `com.pamungkas.jokoai`  
-Version: `0.2`  
+Version: `0.6.0-gemini-3.5-flash-lite`  
 Minimum Android: 8.0 (API 26)
 
 ## Open and build
@@ -17,7 +17,7 @@ The Codemagic workflow in `codemagic.yaml` builds the same debug APK.
 ## Features
 
 - Original JOKO-CHAN character and purple chat interface.
-- OpenAI Chat Completions integration using `gpt-4o-mini`.
+- Gemini API integration using `gemini-3.5-flash-lite` with server-sent event (SSE) response parsing.
 - Indonesian speech recognition and Android text-to-speech.
 - Voice and chat visibility toggles.
 - Local chat-history persistence.
@@ -26,14 +26,23 @@ The Codemagic workflow in `codemagic.yaml` builds the same debug APK.
 
 ## First run
 
-Open **Pengaturan**, enter your OpenAI API key, and save. The key is stored in the app's private SharedPreferences on the device. Chat requests are sent to OpenAI over HTTPS. API usage may incur charges. Speech recognition availability and TTS voices depend on the Android device and installed language packs.
+Open **Pengaturan**, enter your Gemini API key, and save. The key is encrypted with AES-GCM using Android Keystore. Chat requests are sent to Google's Gemini API over HTTPS. API usage and model availability depend on your Google AI project. Speech recognition availability and TTS voices depend on the Android device and installed language packs.
 
 ## Security and release notes
 
-This is a more complete local prototype, not a production-hardened public release. A key stored on a user's device can be extracted from a compromised device or modified app. For public distribution, put the OpenAI key behind an authenticated backend, add rate limits and abuse controls, and avoid shipping a shared secret in the APK. Do not commit personal API keys to source control.
+This is a more complete local prototype, not a production-hardened public release. A key stored on a user's device can still be exposed on a compromised device or modified app, even when encrypted at rest. For public distribution, put the OpenAI key behind an authenticated backend, add rate limits and abuse controls, and avoid shipping a shared secret in the APK. Do not commit personal API keys to source control.
 
 The project has not been tested on every device or Android skin. Verify overlay permission, microphone permission, speech recognition, and TTS on the target phone. The floating companion requires the user to grant **Display over other apps** permission.
 
 
 ## POCO F7
 See [README-POCO-F7.md](README-POCO-F7.md) for the HyperOS 2.0.204.0 setup guide and build notes.
+
+
+## Gemini + JOKO-CHAN 3D
+
+- Chat model: `gemini-3.5-flash-lite`.
+- Gemini API key is entered by the user in Settings and encrypted locally with Android Keystore.
+- The Filament preview can load a bundled GLB from `app/src/main/assets/models/` or let the user select a GLB file.
+- Include a validated, rigged JOKO-CHAN GLB in that assets folder before treating first-launch 3D rendering as complete.
+- A successful CI build does not replace runtime validation on POCO F7 / HyperOS.

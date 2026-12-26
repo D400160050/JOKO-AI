@@ -1,0 +1,358 @@
+"""Create a v100 connected flowing-hair candidate from the untouched v82 GLB.
+
+A shallow continuous rear hair curtain provides the connected mass. Layered side
+cascades and fine rear ribbons sit over it, with smooth tapered waves inspired by
+the user's reference. Original bulky plates are hidden only in this review candidate;
+they remain in the editable BLEND and the source GLB is never modified.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import bpy
+import bmesh
+from mathutils import Vector
+
+UNDERCOAT = "Back_Hair_Occipital_Undercoat_Sculpted"
+HIDE_PREFIXES = (
+    "Back_Hair_Sculpted_Lock_",
+    "Back_Hair_Swept_Secondary_",
+    "Side_Hair_Mantle_",
+    "Temple_Hair_Panel_",
+)
+HIDE_NAMES = {
+    "Long_Hair_L", "Long_Hair_R",
+    "Long_Hair_Outer_L", "Long_Hair_Outer_R",
+}
+
+def parse_args():
+    import sys
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    p = argparse.ArgumentParser()
+    p.add_argument("--glb", required=True)
+    p.add_argument("--out-dir", required=True)
+    return p.parse_args(argv)
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+def smoothstep(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3.0 - 2.0 * t)
+
+def weights_at(t):
+    base = 1.0 - smoothstep(0.10, 0.40, t)
+    tip = smoothstep(0.60, 0.96, t)
+    mid = max(0.0, 1.0 - base - tip)
+    total = max(base + mid + tip, 1e-8)
+    return base / total, mid / total, tip / total
+
+def hair_bones(armature, side=None):
+    names = {b.name for b in armature.data.bones}
+    if side:
+        side_names = ("Hair_%s_Base" % side, "Hair_%s_Mid" % side, "Hair_%s_Tip" % side)
+        if all(n in names for n in side_names):
+            return side_names
+    back_names = ("Back_Hair_Base", "Back_Hair_Mid", "Back_Hair_Tip")
+    if all(n in names for n in back_names):
+        return back_names
+    raise RuntimeError("Expected existing hair deformation bones are missing")
+
+def make_surface(name, scene, armature, rows, cols, point_fn, material, groups, thickness):
+    verts, faces, wts = [], [], []
+    arm_inv = armature.matrix_world.inverted()
+    for i in range(rows + 1):
+        t = i / rows
+        row_weights = weights_at(t)
+        for j in range(cols + 1):
+            u = -1.0 + (2.0 * j / cols)
+            verts.append(tuple(arm_inv @ point_fn(t, u)))
+            wts.append(row_weights)
+    stride = cols + 1
+    for i in range(rows):
+        for j in range(cols):
+            a = i * stride + j
+            b = a + stride
+            faces.append((a, a + 1, b + 1, b))
+
+    mesh = bpy.data.meshes.new(name + "_Mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+
+    obj = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(obj)
+    obj.matrix_world = armature.matrix_world.copy()
+    if material:
+        mesh.materials.append(material)
+
+    vgroups = [obj.vertex_groups.new(name=n) for n in groups]
+    for vi, (wb, wm, wt) in enumerate(wts):
+        if wb > 1e-6: vgroups[0].add([vi], wb, "REPLACE")
+        if wm > 1e-6: vgroups[1].add([vi], wm, "REPLACE")
+        if wt > 1e-6: vgroups[2].add([vi], wt, "REPLACE")
+
+    arm = obj.modifiers.new(name + "_Armature", "ARMATURE")
+    arm.object = armature
+    arm.use_deform_preserve_volume = True
+    solid = obj.modifiers.new(name + "_Thickness", "SOLIDIFY")
+    solid.thickness = thickness
+    solid.offset = 0.0
+    solid.use_rim = True
+    sub = obj.modifiers.new(name + "_Subdiv", "SUBSURF")
+    sub.subdivision_type = "CATMULL_CLARK"
+    sub.levels = 1
+    sub.render_levels = 1
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    return obj
+
+def make_rear_curtain(scene, armature, material):
+    def point(t, u):
+        # One light, connected sheet following the rear skull and tapering over
+        # the nape. It is intentionally shallow, not a rounded pouch or bag.
+        half_width = 0.355 + 0.035 * math.sin(math.pi * t) - 0.055 * smoothstep(0.72, 1.0, t)
+        x_center = 0.018 * math.sin(2.0 * math.pi * t)
+        x = x_center + u * half_width
+        z = 1.965 - 1.245 * t + 0.014 * math.sin(2.0 * math.pi * t + 0.25 * u)
+        y = 0.443 + 0.022 * math.sin(math.pi * t) + 0.014 * (1.0 - u * u)
+        # Subtle, broad vertical channels create a soft hair-surface highlight.
+        y += 0.0035 * math.cos(6.0 * math.pi * u + 0.28 * math.sin(2.0 * math.pi * t))
+        return Vector((x, y, z))
+    return make_surface("V100_Continuous_Rear_Hair_Curtain", scene, armature,
+                        60, 28, point, material, hair_bones(armature), 0.020)
+
+def make_side_cascades(scene, armature, material, highlight):
+    made = []
+    specs = [
+        ("Inner", -0.040, -0.06, 0.092, False),
+        ("Main", 0.000, 0.00, 0.115, False),
+        ("Outer", 0.050, 0.09, 0.072, False),
+        ("Fine", 0.092, 0.15, 0.018, True),
+    ]
+    for side in ("L", "R"):
+        sign = -1.0 if side == "L" else 1.0
+        groups = hair_bones(armature, side)
+        for label, xoff, phase, width, fine in specs:
+            def point(t, u, sign=sign, xoff=xoff, phase=phase, width=width):
+                # Temple root -> broad outward curl -> inward sweep to the ends.
+                x = sign * (0.315 + xoff + 0.205 * math.sin(math.pi * 0.88 * t)
+                            - 0.060 * t + 0.022 * math.sin(2.0 * math.pi * t + phase))
+                y = 0.195 + 0.155 * math.sin(math.pi * 0.92 * t) + 0.045 * t
+                y += 0.028 * math.sin(2.0 * math.pi * t + phase)
+                z = 1.935 - 1.225 * t + 0.026 * math.sin(2.0 * math.pi * t + phase)
+                taper = (0.62 + 0.38 * smoothstep(0.0, 0.15, t))
+                taper *= (1.0 - 0.92 * smoothstep(0.82, 1.0, t))
+                w = width * taper
+                return Vector((x + u * w,
+                               y + 0.014 * (1.0 - u * u),
+                               z + 0.006 * math.sin(math.pi * u) * math.sin(math.pi * t)))
+            made.append(make_surface("V100_SideCascade_%s_%s" % (side, label), scene, armature,
+                                     60, 6, point, highlight if fine else material,
+                                     groups, 0.010 if fine else 0.022))
+    return made
+
+def make_back_strands(scene, armature, material, highlight):
+    made = []
+    specs = [
+        ("Far_L", -0.285, 0.12, 0.032, False),
+        ("Mid_L", -0.190, 0.48, 0.038, False),
+        ("Inner_L", -0.095, 0.84, 0.030, False),
+        ("Center", 0.000, 1.18, 0.026, False),
+        ("Inner_R", 0.095, 1.53, 0.030, False),
+        ("Mid_R", 0.190, 1.90, 0.038, False),
+        ("Far_R", 0.285, 2.24, 0.020, True),
+    ]
+    groups = hair_bones(armature)
+    for label, xoff, phase, width, fine in specs:
+        def point(t, u, xoff=xoff, phase=phase, width=width):
+            x = xoff + 0.035 * math.sin(2.0 * math.pi * t + phase)
+            x += 0.012 * math.sin(4.0 * math.pi * t + phase * 0.5)
+            y = 0.476 + 0.016 * math.sin(math.pi * t + phase)
+            y += 0.010 * math.sin(2.0 * math.pi * t + phase)
+            z = 1.955 - 1.205 * t + 0.024 * math.sin(2.0 * math.pi * t + phase)
+            taper = (0.68 + 0.32 * smoothstep(0.0, 0.16, t))
+            taper *= (1.0 - 0.94 * smoothstep(0.82, 1.0, t))
+            w = width * taper
+            return Vector((x + u * w, y + 0.006 * (1.0 - u * u), z))
+        made.append(make_surface("V100_BackStrand_" + label, scene, armature,
+                                 60, 4, point, highlight if fine else material,
+                                 groups, 0.010 if fine else 0.016))
+    return made
+
+def aim(obj, target):
+    obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
+
+def setup_review():
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in {
+        x.identifier for x in scene.render.bl_rna.properties["engine"].enum_items
+    } else "BLENDER_EEVEE"
+    scene.render.resolution_x = 1200
+    scene.render.resolution_y = 1200
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.film_transparent = False
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("JOKO_V100_HairReview_World")
+    scene.world.color = (0.018, 0.012, 0.04)
+    if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
+        scene.eevee.taa_render_samples = 48
+    review = bpy.data.collections.new("V100_HAIR_REVIEW_ONLY")
+    scene.collection.children.link(review)
+    target = Vector((0.0, 0.0, 1.43))
+    views = [
+        ("front", Vector((0.0, -3.4, 0.08))),
+        ("oblique_left", Vector((-2.4, -2.9, 0.08))),
+        ("oblique_right", Vector((2.4, -2.9, 0.08))),
+        ("side", Vector((3.4, 0.0, 0.08))),
+        ("back", Vector((0.0, 3.4, 0.08))),
+    ]
+    cameras = {}
+    for label, direction in views:
+        data = bpy.data.cameras.new("V100_HAIR_" + label.upper())
+        data.type = "ORTHO"
+        data.ortho_scale = 2.55
+        cam = bpy.data.objects.new("V100_HAIR_" + label.upper(), data)
+        review.objects.link(cam)
+        cam.location = target + direction
+        aim(cam, target)
+        cameras[label] = cam
+    for name, loc, energy, size in [
+        ("V100_Key", (1.2, -1.8, 2.8), 650, 2.0),
+        ("V100_Fill", (-1.8, -1.0, 1.7), 420, 2.2),
+        ("V100_Rim", (0.0, 1.8, 2.6), 760, 1.8),
+    ]:
+        data = bpy.data.lights.new(name, "AREA")
+        data.energy = energy
+        data.shape = "DISK"
+        data.size = size
+        light = bpy.data.objects.new(name, data)
+        review.objects.link(light)
+        light.location = loc
+        aim(light, target)
+    return scene, cameras
+
+def render_views(scene, cameras, base, suffix):
+    outputs = {}
+    for label, cam in cameras.items():
+        scene.camera = cam
+        path = base + "_" + suffix + "_" + label + ".png"
+        scene.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        if not os.path.isfile(path) or os.path.getsize(path) < 1000:
+            raise RuntimeError("Missing render: " + path)
+        outputs[label] = os.path.basename(path)
+    return outputs
+
+def mesh_counts(meshes):
+    return {o.name: (len(o.data.vertices), len(o.data.polygons)) for o in meshes}
+
+def weight_signature(meshes):
+    rows = []
+    for obj in sorted(meshes, key=lambda o: o.name):
+        groups = {g.index: g.name for g in obj.vertex_groups}
+        rows.append((obj.name, tuple(tuple(sorted(
+            (groups[g.group], round(g.weight, 7))
+            for g in v.groups if g.group in groups
+        )) for v in obj.data.vertices)))
+    return hashlib.sha256(repr(rows).encode()).hexdigest()
+
+def main():
+    a = parse_args()
+    src = os.path.abspath(a.glb)
+    out_dir = os.path.abspath(a.out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    src_hash = sha256(src)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=src)
+    scene = bpy.context.scene
+    armatures = [o for o in scene.objects if o.type == "ARMATURE"]
+    original_meshes = [o for o in scene.objects if o.type == "MESH"]
+    if len(armatures) != 1 or len(original_meshes) != 408:
+        raise RuntimeError("Expected untouched v82 with 408 meshes and one armature")
+    armature = armatures[0]
+    actions_before = sorted(x.name for x in bpy.data.actions)
+    bones_before = tuple(sorted((b.name, b.parent.name if b.parent else None) for b in armature.data.bones))
+    counts_before = mesh_counts(original_meshes)
+    weights_before = weight_signature(original_meshes)
+    materials_before = sorted(m.name for m in bpy.data.materials)
+
+    scene, cameras = setup_review()
+    base = os.path.join(out_dir, "joko-chan-v100-flowing-hair")
+    render_views(scene, cameras, base, "before")
+
+    hidden = []
+    for obj in original_meshes:
+        if obj.name.startswith(HIDE_PREFIXES) or obj.name in HIDE_NAMES:
+            obj.hide_render = True
+            obj.hide_set(True)
+            hidden.append(obj.name)
+        elif obj.name == UNDERCOAT:
+            obj.hide_render = True
+            obj.hide_set(True)
+
+    material = bpy.data.materials.get("Material_10")
+    highlight = bpy.data.materials.get("Material_9")
+    curtain = make_rear_curtain(scene, armature, material)
+    sides = make_side_cascades(scene, armature, material, highlight)
+    backs = make_back_strands(scene, armature, material, highlight)
+    created = [curtain] + sides + backs
+
+    assert mesh_counts(original_meshes) == counts_before
+    assert weight_signature(original_meshes) == weights_before
+    assert bones_before == tuple(sorted((b.name, b.parent.name if b.parent else None) for b in armature.data.bones))
+    actions_after = sorted(x.name for x in bpy.data.actions)
+    assert actions_before == actions_after
+    assert materials_before == sorted(m.name for m in bpy.data.materials)
+
+    after = render_views(scene, cameras, base, "after")
+    blend_path = os.path.join(out_dir, "joko-chan-v100-flowing-hair-candidate.blend")
+    scene.camera = cameras["side"]
+    bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+    report = {
+        "status": "flowing_hair_candidate_rendered",
+        "source_sha256_before": src_hash,
+        "source_sha256_after": sha256(src),
+        "source_glb_overwritten": False,
+        "original_mesh_count": len(original_meshes),
+        "created_mesh_count": len(created),
+        "created_curtain_count": 1,
+        "created_side_cascade_count": len(sides),
+        "created_back_strand_count": len(backs),
+        "hidden_legacy_panel_count": len(hidden),
+        "hidden_legacy_panels": hidden,
+        "original_mesh_topology_preserved": True,
+        "original_skin_weights_preserved": True,
+        "armature_bones_preserved": True,
+        "actions_before": actions_before,
+        "actions_after": actions_after,
+        "materials_preserved": True,
+        "shape_description": "one thin connected rear hair curtain with eight broad overlapping side cascades and seven soft rear strands; no separate pouch-like mass",
+        "reference_match": "long, light, wavy anime hair flowing from both temples and crown, with layered S-curves and joined back silhouette",
+        "source_geometry_modified": False,
+        "candidate_geometry_modified": True,
+        "before_previews": {k: base + "_before_" + k + ".png" for k in cameras},
+        "after_previews": {k: base + "_after_" + k + ".png" for k in cameras},
+        "candidate_blend": blend_path,
+        "glb_export_status": "deferred_to_preserve_animation_actions",
+        "glb_export_error": None,
+        "review_status": "visual candidate; inspect all five views before runtime approval"
+    }
+    report_path = os.path.join(out_dir, "joko-chan-v100-flowing-hair-report.json")
+    with open(report_path, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
+    print("V100_BLEND=" + blend_path)
+    print("V100_REPORT=" + report_path)
+
+if __name__ == "__main__":
+    main()

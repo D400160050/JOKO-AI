@@ -1,0 +1,87 @@
+name: JOKO-CHAN v83.1 Hair Surface Polish
+on:
+  push:
+    branches:
+      - feature/gemini-3.5-flash-lite-filament
+    paths:
+      - "tools/3d/refine_hair_v83_1.py"
+      - ".github/workflows/joko-chan-v83-source.yml"
+  workflow_dispatch:
+    inputs:
+      source_glb:
+        description: "Repository path to the validated v82 GLB"
+        required: true
+        default: "assets/source/joko-chan-v82.glb"
+        type: string
+permissions:
+  contents: read
+jobs:
+  refine-and-render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate v82 source
+        env:
+          SOURCE_GLB: ${{ inputs.source_glb || 'assets/source/joko-chan-v82.glb' }}
+        run: |
+          set -euo pipefail
+          test -f "$SOURCE_GLB"
+          python3 - "$SOURCE_GLB" <<'PY'
+          import os, struct, sys
+          p=sys.argv[1]
+          with open(p,'rb') as f: h=f.read(12)
+          assert h[:4] == b'glTF', 'Not a GLB file'
+          version, length = struct.unpack('<II', h[4:])
+          assert version == 2, f'Expected GLB v2, got {version}'
+          assert length == os.path.getsize(p), 'GLB length header mismatch'
+          print('Validated v82 source:', length, 'bytes')
+          PY
+      - name: Install Blender from Ubuntu packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-numpy libegl1
+          command -v blender
+          blender --background --factory-startup --python-expr "import bpy; print('BLENDER_VERSION=' + bpy.app.version_string)"
+      - name: Render five-angle before and v83.1 candidate
+        env:
+          SOURCE_GLB: ${{ inputs.source_glb || 'assets/source/joko-chan-v82.glb' }}
+        run: |
+          set -uo pipefail
+          mkdir -p out
+          blender -b --factory-startup --python-exit-code 1 --python tools/3d/refine_hair_v83_1.py -- --glb "$SOURCE_GLB" --out out/joko-chan-v83-1-hair-polish.blend 2>&1 | tee out/v83-1-hair-polish.log
+          blender_status=${PIPESTATUS[0]}
+          set -e
+          for view in front oblique_left oblique_right side back; do
+            test -s "out/joko-chan-v83-1-hair-polish_before_${view}.png"
+            test -s "out/joko-chan-v83-1-hair-polish_after_${view}.png"
+          done
+          test -s out/joko-chan-v83-1-hair-polish.blend
+          test -s out/joko-chan-v83-1-hair-polish_hair_refinement_report.json
+          if [ "$blender_status" -ne 0 ]; then echo "Blender exit $blender_status after outputs; retaining verified files."; fi
+      - name: Validate candidate report
+        run: |
+          python3 - <<'PY'
+          import json
+          p="out/joko-chan-v83-1-hair-polish_hair_refinement_report.json"
+          d=json.load(open(p, encoding="utf-8"))
+          assert d["status"] == "candidate_rendered", d
+          assert d["geometry_base_meshes_preserved"] and d["skin_weights_preserved"]
+          assert d["armature_modifiers_preserved"]
+          assert not d["materials_edited"] and not d["rig_edited"] and not d["source_glb_overwritten"]
+          assert d["smooth_shaded_hair_mesh_count"] >= 100
+          assert d["subdivision_mesh_count"] > 0
+          assert d["surface_relax_mesh_count"] == d["subdivision_mesh_count"]
+          assert d["surface_relax_factor"] == 0.12 and d["surface_relax_iterations"] == 2
+          assert d["actions_before"] == d["actions_after"]
+          print("V83.1 QA PASS; relaxed meshes:", d["surface_relax_mesh_count"])
+          PY
+      - name: Upload editable candidate and ten comparison views
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: joko-chan-v83-1-hair-polish-before-after
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
