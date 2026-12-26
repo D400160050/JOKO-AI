@@ -59,6 +59,19 @@ def main():
         "action_names": actions,
         "hair_mesh_count": len(hair),
         "hair_meshes": hair,
+        "spatial_anomalies": [
+            {
+                "name": x["name"],
+                "bounds_world": x["vertex_extent_world"],
+                "vertices": x["vertices"],
+                "vertex_groups": x["vertex_groups"],
+                "modifiers": x["modifiers"],
+                "reason": "hair mesh center is below world Z=0; inspect for detached or stale geometry"
+            }
+            for x in hair
+            if (x["vertex_extent_world"]["min"] and
+                (x["vertex_extent_world"]["min"][2] + x["vertex_extent_world"]["max"][2]) / 2 < 0)
+        ],
         "candidate_groups": {
             "front_bangs": [x["name"] for x in hair if any(t in x["name"].lower() for t in ("bang", "forelock", "fringe"))],
             "face_frame": [x["name"] for x in hair if any(t in x["name"].lower() for t in ("face_frame", "cheek", "temple", "sideburn"))],
@@ -82,7 +95,7 @@ def main():
     scene.world.color = (0.018, 0.012, 0.04)
     review = bpy.data.collections.new("V84_HEAD_REVIEW_ONLY")
     scene.collection.children.link(review)
-    target = Vector((0.0, 0.0, 1.78))
+    target = Vector((0.0, 0.0, 1.70))
     views = [
         ("front", Vector((0.0, -2.8, 0.08))),
         ("oblique_left", Vector((-1.9, -2.3, 0.08))),
@@ -94,7 +107,7 @@ def main():
     for label, direction in views:
         data = bpy.data.cameras.new("V84_HEAD_" + label.upper())
         data.type = "ORTHO"
-        data.ortho_scale = 1.05
+        data.ortho_scale = 4.8
         cam = bpy.data.objects.new("V84_HEAD_" + label.upper(), data)
         review.objects.link(cam)
         cam.location = target + direction
