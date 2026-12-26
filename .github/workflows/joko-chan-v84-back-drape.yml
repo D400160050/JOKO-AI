@@ -79,7 +79,8 @@ jobs:
           out=Path("out")
           r=json.load(open(out/"joko-chan-v84-back-drape-report.json",encoding="utf-8"))
           assert r["status"] == "back_drape_candidate_rendered"
-          assert r["source_glb_overwritten"] is False\n          assert r["glb_export_status"] in ("exported", "blocked_by_animation_export", "deferred_to_preserve_animation_actions")
+          assert r["source_glb_overwritten"] is False
+          assert r["glb_export_status"] in ("exported", "blocked_by_animation_export", "deferred_to_preserve_animation_actions")
           assert r["source_sha256_before"] == r["source_sha256_after"]
           assert r["skin_weights_preserved"] and r["armature_bones_preserved"]
           assert r["mesh_vertex_and_polygon_counts_preserved"]
@@ -121,6 +122,7 @@ jobs:
           print("source hash unchanged:",r["source_sha256_before"] == r["source_sha256_after"])
           PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: joko-chan-v84-back-hair-drape-before-after
           path: out/*
