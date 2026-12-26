@@ -2,7 +2,7 @@ name: JOKO-CHAN v109 Parented Roots Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v109-independent-head-surface
+      - review/joko-chan-v109-exact-head-surface
     paths:
       - "tools/3d/refine_back_hair_v109.py"
       - ".github/workflows/joko-chan-v109-independent-head-surface.yml"
