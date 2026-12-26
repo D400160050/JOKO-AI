@@ -377,7 +377,8 @@ def main():
     with open(report_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
     print("V84_BACK_DRAPE_BLEND=" + blend_path)
-    print("V84_BACK_DRAPE_GLB_STATUS=" + glb_export_status)\n    if glb_export_error: print("V84_BACK_DRAPE_GLB_ERROR=" + glb_export_error)
+    print("V84_BACK_DRAPE_GLB_STATUS=" + glb_export_status)
+    if glb_export_error: print("V84_BACK_DRAPE_GLB_ERROR=" + glb_export_error)
     print("V84_BACK_DRAPE_REPORT=" + report_path)
 
 
