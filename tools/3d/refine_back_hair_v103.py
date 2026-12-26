@@ -263,6 +263,7 @@ def make_side_strands(scene, armature, tree, scalp_kd, scalp_vertex_weights, sca
 
             obj, projected = make_surface(
                 "V103_ScalpRoot_Side_%s_%s" % (side, label), scene, armature, tree,
+                scalp_kd, scalp_vertex_weights, scalp_group_names,
                 64, 4, point, highlight if fine else material, groups,
                 0.008 if fine else 0.012, 8
             )
@@ -311,6 +312,7 @@ def make_back_strands(scene, armature, tree, scalp_kd, scalp_vertex_weights, sca
 
         obj, projected = make_surface(
             "V103_ScalpRoot_Back_%02d" % (idx + 1), scene, armature, tree,
+            scalp_kd, scalp_vertex_weights, scalp_group_names,
             64, 3, point, highlight if fine else material, groups,
             0.006 if fine else 0.010, 8
         )
@@ -470,7 +472,9 @@ def main():
         "actions_before": actions_before,
         "actions_after": actions_after,
         "materials_preserved": True,
-        "all_new_roots_projected_to_scalp": True,\n        "scalp_vertex_group_count": len(scalp_group_names),\n        "root_skin_weight_source": "nearest scalp vertex groups blended into hair bone groups over first 34 percent of each lock",
+                "all_new_roots_projected_to_scalp": True,
+        "scalp_vertex_group_count": len(scalp_group_names),
+        "root_skin_weight_source": "nearest scalp vertex groups blended into hair bone groups over first 34 percent of each lock",
         "shape_description": "25 narrow individual locks rooted on scalp surface and using scalp vertex skin weights at the root, smoothly blended into hair-bone weights down each strand",
         "source_geometry_modified": False,
         "candidate_geometry_modified": True,
