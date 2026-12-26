@@ -297,8 +297,13 @@ def add_reference_cascade_meshes(scene, armature):
                 faces.append((a, a + 1, b + 1, b))
                 faces.append((a + 1, a + 2, b + 2, b + 1))
 
+            # Ribbon paths above are authored in scene/world coordinates. Convert
+            # them into the armature object's local space and give the object the
+            # same world matrix so the existing glTF armature can deform them.
+            armature_inverse = armature.matrix_world.inverted()
+            local_vertices = [tuple(armature_inverse @ Vector(co)) for co in vertices]
             mesh = bpy.data.meshes.new("V92_CascadeRibbon_%s_%s_Mesh" % (side, label))
-            mesh.from_pydata(vertices, [], faces)
+            mesh.from_pydata(local_vertices, [], faces)
             mesh.update()
             bm = bmesh.new()
             bm.from_mesh(mesh)
@@ -308,6 +313,7 @@ def add_reference_cascade_meshes(scene, armature):
 
             obj = bpy.data.objects.new("V92_Reference_Cascade_%s_%s" % (side, label), mesh)
             scene.collection.objects.link(obj)
+            obj.matrix_world = armature.matrix_world.copy()
             if fine:
                 if material_highlight:
                     obj.data.materials.append(material_highlight)
