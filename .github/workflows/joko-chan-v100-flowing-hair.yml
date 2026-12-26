@@ -1,4 +1,4 @@
-name: JOKO-CHAN v100 Unified Cascades Back Hair Candidate
+name: JOKO-CHAN v100 Flowing Hair Candidate
 on:
   push:
     branches:
@@ -121,8 +121,8 @@ jobs:
           else:
               assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
               assert r["glb_export_error"] is None
-          print("V100 UNIFIED CASCADES QA PASS")
-          print("target meshes:",r["target_mesh_count"],"modified vertices:",r["modified_vertex_count"])
+          print("V100 FLOWING HAIR QA PASS")
+          print("original meshes:",r["original_mesh_count"],"created hair meshes:",r["created_mesh_count"])
           print("BLEND retained with source actions:",len(r["actions_after"]))
           print("GLB export status:",r["glb_export_status"])
           print("source hash unchanged:",r["source_sha256_before"] == r["source_sha256_after"])
