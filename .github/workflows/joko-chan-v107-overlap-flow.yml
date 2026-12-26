@@ -77,7 +77,7 @@ jobs:
           assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
           assert r["source_sha256_before"] == r["source_sha256_after"]
           assert r["original_mesh_count"] == 408
-          assert r["created_mesh_count"] == 25
+          assert r["created_mesh_count"] == 19
           assert r["created_curtain_count"] == 0
           assert r["created_side_cascade_count"] == 8
           assert r["created_back_strand_count"] == 11
@@ -125,6 +125,7 @@ jobs:
               assert r["glb_export_error"] is None
           print("V107 OVERLAP FLOW QA PASS")
           print("original meshes:",r["original_mesh_count"],"created hair meshes:",r["created_mesh_count"])
+          print("rear undercoat used as projection guide:",r["undercoat_used_as_attachment_guide"])
           print("max root projection distances:",r["max_side_root_projection_distance"],r["max_back_root_projection_distance"])
           print("BLEND retained with source actions:",len(r["actions_after"]))
           print("GLB export status:",r["glb_export_status"])
