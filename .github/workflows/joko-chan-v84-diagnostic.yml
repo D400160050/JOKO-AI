@@ -6,6 +6,12 @@ on:
     paths:
       - "tools/3d/inspect_hair_v84.py"
       - ".github/workflows/joko-chan-v84-diagnostic.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "tools/3d/inspect_hair_v84.py"
+      - ".github/workflows/joko-chan-v84-diagnostic.yml"
   workflow_dispatch:
 permissions:
   contents: read
