@@ -36,7 +36,7 @@ jobs:
       - name: Install Blender and preview utilities
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y blender python3-pil libegl1
+          sudo apt-get install -y blender python3-pil python3-numpy libegl1
           blender --background --factory-startup --python-expr "import bpy; print('BLENDER_VERSION=' + bpy.app.version_string)"
       - name: Build separate rounded back-hair candidate
         env:
