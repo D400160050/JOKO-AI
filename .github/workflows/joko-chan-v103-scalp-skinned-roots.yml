@@ -87,6 +87,7 @@ jobs:
           assert r["armature_bones_preserved"] is True
           assert r["materials_preserved"] is True
           assert r["all_new_roots_projected_to_scalp"] is True
+          assert r["scalp_vertex_group_count"] > 0
           assert r["max_side_root_projection_distance"] < 0.20
           assert r["max_back_root_projection_distance"] < 0.20
           assert len(r["actions_after"]) == 14
