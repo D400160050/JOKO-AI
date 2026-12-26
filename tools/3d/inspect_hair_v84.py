@@ -95,7 +95,7 @@ def main():
     scene.world.color = (0.018, 0.012, 0.04)
     review = bpy.data.collections.new("V84_HEAD_REVIEW_ONLY")
     scene.collection.children.link(review)
-    target = Vector((0.0, 0.0, 1.70))
+    target = Vector((0.0, 0.0, 1.48))
     views = [
         ("front", Vector((0.0, -2.8, 0.08))),
         ("oblique_left", Vector((-1.9, -2.3, 0.08))),
@@ -107,7 +107,7 @@ def main():
     for label, direction in views:
         data = bpy.data.cameras.new("V84_HEAD_" + label.upper())
         data.type = "ORTHO"
-        data.ortho_scale = 4.8
+        data.ortho_scale = 2.5
         cam = bpy.data.objects.new("V84_HEAD_" + label.upper(), data)
         review.objects.link(cam)
         cam.location = target + direction
