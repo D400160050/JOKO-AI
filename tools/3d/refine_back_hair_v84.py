@@ -368,7 +368,9 @@ def main():
         "before_previews": {k: base + "_before_" + k + ".png" for k in cameras},
         "after_previews": {k: base + "_after_" + k + ".png" for k in cameras},
         "candidate_blend": blend_path,
-        "candidate_glb": glb_path if glb_export_status == "exported" else None,\n        "glb_export_status": glb_export_status,\n        "glb_export_error": glb_export_error,
+        "candidate_glb": glb_path if glb_export_status == "exported" else None,
+        "glb_export_status": glb_export_status,
+        "glb_export_error": glb_export_error,
         "review_status": "visual candidate; not yet approved for runtime",
     }
     report_path = os.path.join(out_dir, "joko-chan-v84-back-drape-report.json")
