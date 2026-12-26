@@ -17,7 +17,8 @@ import bpy
 from mathutils import Vector
 
 TARGET_PREFIXES = (
-    "Side_Hair_Mantle_",\n    "Back_Hair_Sculpted_Lock_",
+    "Side_Hair_Mantle_",
+    "Back_Hair_Sculpted_Lock_",
     "Back_Hair_Swept_Secondary_",
     "Long_Hair_L",
     "Long_Hair_R",
