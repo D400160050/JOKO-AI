@@ -213,23 +213,21 @@ def add_flowing_hair_modifiers(obj):
 
 
 def add_reference_cascade_meshes(scene, armature):
-    """Create eight tapered, softly waved ribbons, weighted to existing hair bones."""
+    """Create broad, overlapping twin-side cascades that flow around the face."""
     material_main = bpy.data.materials.get("Material_10")
     material_highlight = bpy.data.materials.get("Material_9")
     bone_names = {b.name for b in armature.data.bones}
     created = []
     ribbon_specs = [
-        ("Inner", -0.040, -0.035, -0.32, 0.058, False),
-        ("Center", 0.000, 0.000, 0.08, 0.050, False),
-        ("Outer", 0.045, 0.038, 0.48, 0.040, False),
-        ("Fine", 0.075, 0.072, 0.82, 0.013, True),
+        ("Inner", -0.035, -0.045, -0.32, 0.112, False),
+        ("Main", 0.000, 0.000, 0.02, 0.128, False),
+        ("Outer", 0.040, 0.040, 0.42, 0.094, False),
+        ("Fine", 0.085, 0.075, 0.82, 0.022, True),
     ]
 
     for side in ("L", "R"):
         sign = -1.0 if side == "L" else 1.0
-        side_bones = (
-            ("Hair_%s_Base" % side, "Hair_%s_Mid" % side, "Hair_%s_Tip" % side)
-        )
+        side_bones = ("Hair_%s_Base" % side, "Hair_%s_Mid" % side, "Hair_%s_Tip" % side)
         if not all(n in bone_names for n in side_bones):
             side_bones = ("Back_Hair_Base", "Back_Hair_Mid", "Back_Hair_Tip")
         if not all(n in bone_names for n in side_bones):
@@ -239,55 +237,51 @@ def add_reference_cascade_meshes(scene, armature):
             vertices = []
             faces = []
             weights = []
-            segments = 48
-            across = 3
+            segments = 56
+            across_values = (-1.0, -0.5, 0.0, 0.5, 1.0)
+            across = len(across_values)
+
+            def centerline(t):
+                # Begin at the upper temple, flare outside the cheek silhouette,
+                # and return gently toward the shoulder in a soft S-curve.
+                x = sign * (
+                    0.345 + x_offset +
+                    0.435 * math.sin(math.pi * 0.82 * t) -
+                    0.035 * t
+                )
+                y = (
+                    0.185 + y_offset +
+                    0.265 * math.sin(math.pi * 0.84 * t) +
+                    0.060 * t +
+                    0.040 * math.sin(2.0 * math.pi * t + phase)
+                )
+                z = 1.965 - 1.215 * t + 0.034 * math.sin(2.0 * math.pi * t + phase)
+                return Vector((x, y, z))
 
             for i in range(segments + 1):
                 t = i / segments
-                # A large but gentle outward arc followed by a returning S-curve.
-                x_center = sign * (
-                    0.315 + x_offset +
-                    0.185 * math.sin(math.pi * t) +
-                    0.048 * math.sin(2.0 * math.pi * t + phase)
-                )
-                y_center = (
-                    0.075 + y_offset +
-                    0.145 * math.sin(math.pi * t * 0.92) +
-                    0.032 * math.sin(2.0 * math.pi * t + phase)
-                )
-                z_center = (
-                    1.975 - 1.32 * t +
-                    0.042 * math.sin(2.0 * math.pi * t + phase)
-                )
-
-                # Tangent of the path, used to orient a thin ribbon across the wave.
-                dx = sign * (
-                    0.185 * math.pi * math.cos(math.pi * t) +
-                    0.096 * math.pi * math.cos(2.0 * math.pi * t + phase)
-                )
-                dy = (
-                    0.145 * 0.92 * math.pi * math.cos(math.pi * t * 0.92) +
-                    0.064 * math.pi * math.cos(2.0 * math.pi * t + phase)
-                )
-                dz = -1.235 + 0.084 * math.pi * math.cos(2.0 * math.pi * t + phase)
-                tangent = Vector((dx, dy, dz)).normalized()
+                p_center = centerline(t)
+                before = centerline(max(0.0, t - 0.002))
+                after = centerline(min(1.0, t + 0.002))
+                tangent = (after - before).normalized()
                 width_dir = tangent.cross(Vector((0.0, 1.0, 0.0)))
                 if width_dir.length < 1e-6:
                     width_dir = Vector((1.0, 0.0, 0.0))
                 width_dir.normalize()
 
-                taper_in = 0.58 + 0.42 * smoothstep(0.0, 0.12, t)
-                taper_out = 1.0 - 0.94 * smoothstep(0.82, 1.0, t)
+                taper_in = 0.58 + 0.42 * smoothstep(0.0, 0.14, t)
+                taper_out = 1.0 - 0.93 * smoothstep(0.80, 1.0, t)
                 local_width = width * taper_in * taper_out
-                thickness_curve = 0.006 * (1.0 - abs(phase) / 1.0)
+                depth_bulge = 0.018 if not fine else 0.008
 
-                for u in (-1.0, 0.0, 1.0):
-                    p = Vector((x_center, y_center, z_center)) + width_dir * (u * local_width)
-                    p.y += thickness_curve * (1.0 - abs(u))
+                for u in across_values:
+                    p = p_center + width_dir * (u * local_width)
+                    p.y += depth_bulge * (1.0 - abs(u))
+                    p.z += 0.006 * math.cos(math.pi * u) * math.sin(math.pi * t)
                     vertices.append((p.x, p.y, p.z))
 
-                    base_w = 1.0 - smoothstep(0.18, 0.47, t)
-                    tip_w = smoothstep(0.58, 0.96, t)
+                    base_w = 1.0 - smoothstep(0.15, 0.46, t)
+                    tip_w = smoothstep(0.58, 0.97, t)
                     mid_w = max(0.0, 1.0 - base_w - tip_w)
                     total = max(base_w + mid_w + tip_w, 1e-6)
                     weights.append((base_w / total, mid_w / total, tip_w / total))
@@ -295,15 +289,12 @@ def add_reference_cascade_meshes(scene, armature):
             for i in range(segments):
                 a = i * across
                 b = (i + 1) * across
-                faces.append((a, a + 1, b + 1, b))
-                faces.append((a + 1, a + 2, b + 2, b + 1))
+                for j in range(across - 1):
+                    faces.append((a + j, a + j + 1, b + j + 1, b + j))
 
-            # Ribbon paths above are authored in scene/world coordinates. Convert
-            # them into the armature object's local space and give the object the
-            # same world matrix so the existing glTF armature can deform them.
             armature_inverse = armature.matrix_world.inverted()
             local_vertices = [tuple(armature_inverse @ Vector(co)) for co in vertices]
-            mesh = bpy.data.meshes.new("V96_CascadeRibbon_%s_%s_Mesh" % (side, label))
+            mesh = bpy.data.meshes.new("V96_TwinCascade_%s_%s_Mesh" % (side, label))
             mesh.from_pydata(local_vertices, [], faces)
             mesh.update()
             bm = bmesh.new()
@@ -312,43 +303,35 @@ def add_reference_cascade_meshes(scene, armature):
             bm.to_mesh(mesh)
             bm.free()
 
-            obj = bpy.data.objects.new("V96_Reference_Cascade_%s_%s" % (side, label), mesh)
+            obj = bpy.data.objects.new("V96_TwinCascade_%s_%s" % (side, label), mesh)
             scene.collection.objects.link(obj)
             obj.matrix_world = armature.matrix_world.copy()
-            if fine:
-                if material_highlight:
-                    obj.data.materials.append(material_highlight)
-            else:
-                if material_main:
-                    obj.data.materials.append(material_main)
+            material = material_highlight if fine else material_main
+            if material:
+                obj.data.materials.append(material)
 
             groups = [obj.vertex_groups.new(name=n) for n in side_bones]
             for vertex_index, (wb, wm, wt) in enumerate(weights):
-                if wb > 0:
-                    groups[0].add([vertex_index], wb, "REPLACE")
-                if wm > 0:
-                    groups[1].add([vertex_index], wm, "REPLACE")
-                if wt > 0:
-                    groups[2].add([vertex_index], wt, "REPLACE")
+                if wb > 0: groups[0].add([vertex_index], wb, "REPLACE")
+                if wm > 0: groups[1].add([vertex_index], wm, "REPLACE")
+                if wt > 0: groups[2].add([vertex_index], wt, "REPLACE")
 
-            arm_mod = obj.modifiers.new("V96_HairCascade_Armature", "ARMATURE")
+            arm_mod = obj.modifiers.new("V96_TwinCascade_Armature", "ARMATURE")
             arm_mod.object = armature
             arm_mod.use_deform_preserve_volume = True
-            solid = obj.modifiers.new("V96_HairCascade_Thickness", "SOLIDIFY")
-            solid.thickness = 0.012 if not fine else 0.006
-            solid.offset = 0.15
+            solid = obj.modifiers.new("V96_TwinCascade_Thickness", "SOLIDIFY")
+            solid.thickness = 0.030 if not fine else 0.010
+            solid.offset = 0.0
             solid.use_rim = True
-            sub = obj.modifiers.new("V96_HairCascade_Smooth", "SUBSURF")
+            sub = obj.modifiers.new("V96_TwinCascade_Smooth", "SUBSURF")
             sub.subdivision_type = "CATMULL_CLARK"
             sub.levels = 1
             sub.render_levels = 1
             for poly in obj.data.polygons:
                 poly.use_smooth = True
-
             created.append(obj)
 
     return created
-
 
 
 def add_reference_back_cascade_meshes(scene, armature):
@@ -628,8 +611,8 @@ def main():
         "generated_cascade_armature_modifier_count": sum(1 for o in cascade_meshes if any(m.type == "ARMATURE" and m.object == armatures[0] for m in o.modifiers)),
         "generated_cascade_vertex_groups": sorted({g.name for o in cascade_meshes for g in o.vertex_groups}),
         "hidden_bulky_meshes": hidden_bulky,
-        "shape_description": "side ribbon roots shifted to the rear-temple zone; cascades flare outward then sweep back in a soft S-curve; seven broader undulating rear strands added; no bag-like volume",
-        "reference_match": "joined temple-rooted twin side cascades and soft back waves with tapered tips; preserve original lavender materials",
+        "shape_description": "wide overlapping twin-side cascades flare outside the temple silhouette, curl inward toward the shoulders, and join seven soft rear waves",
+        "reference_match": "long flowing twin-side hair with layered S-curves and tapered ends, matching the supplied reference silhouette",
         "actions_before": actions_before,
         "actions_after": actions_after,
         "armature_bones_preserved": True,
