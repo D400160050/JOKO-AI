@@ -304,7 +304,7 @@ def make_back_strands(scene, armature, tree, scalp_kd, scalp_vertex_weights, sca
         xoff = -0.285 + 0.570 * u
         phase = idx * 0.41
         fine = idx in (0, 5, 10)
-        width = 0.020 if fine else (0.045 + 0.008 * (0.5 + 0.5 * math.sin(idx * 1.7))
+        width = 0.020 if fine else (0.045 + 0.008 * (0.5 + 0.5 * math.sin(idx * 1.7)))
         anchor, normal, dist = project_to_scalp(
             tree, Vector((xoff, 0.205, 1.805))
         )
