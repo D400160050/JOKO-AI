@@ -81,7 +81,11 @@ jobs:
           assert r["status"] == "natural_hair_candidate_rendered"
           assert r["source_glb_overwritten"] is False
           assert r["glb_export_status"] in ("exported", "blocked_by_animation_export", "deferred_to_preserve_animation_actions")
-          assert r["source_sha256_before"] == r["source_sha256_after"]\n          assert r["mesh_count"] == 408\n          assert r["generated_cascade_mesh_count"] == 0\n          assert r["all_original_meshes_retained"] is True\n          assert r["all_target_meshes_visible"] is True
+          assert r["source_sha256_before"] == r["source_sha256_after"]
+          assert r["mesh_count"] == 408
+          assert r["generated_cascade_mesh_count"] == 0
+          assert r["all_original_meshes_retained"] is True
+          assert r["all_target_meshes_visible"] is True
           assert r["skin_weights_preserved"] and r["armature_bones_preserved"]
           assert r["mesh_vertex_and_polygon_counts_preserved"]
           assert r["materials_preserved"] and r["rig_preserved"]
@@ -89,12 +93,6 @@ jobs:
           assert r["target_mesh_count"] >= 40
           assert r["hidden_bulky_mesh_count"] == 0
           assert r["modified_vertex_count"] >= 20000
-          assert r["generated_cascade_mesh_count"] == 15
-          assert r["generated_side_cascade_mesh_count"] == 8
-          assert r["generated_back_cascade_mesh_count"] == 7
-          assert r["generated_cascade_vertex_count"] >= 2000
-          assert r["generated_cascade_armature_modifier_count"] == 15
-          assert len(r["generated_cascade_vertex_groups"]) == 9
           for k in ("before_previews","after_previews"):
               for p in r[k].values(): assert os.path.getsize(p) > 1000, p
           for name in ("joko-chan-v97-natural-hair-before-contact-sheet.png",
