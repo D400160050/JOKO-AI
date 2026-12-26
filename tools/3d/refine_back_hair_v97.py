@@ -369,10 +369,7 @@ def main():
     if sorted(m.name for m in bpy.data.materials) != materials_before:
         raise RuntimeError("Material set changed")
 
-    side_cascade_meshes = add_reference_cascade_meshes(scene, armatures[0])
-    back_cascade_meshes = add_reference_back_cascade_meshes(scene, armatures[0])
-    cascade_meshes = side_cascade_meshes + back_cascade_meshes
-    meshes.extend(cascade_meshes)
+    # Keep every original hair layer visible; do not create detached ribbon objects.
     after_views = render_views(scene, cameras, base, "after")
     scene.camera = cameras["side"]
     scene.render.filepath = base + "_after_side.png"
@@ -409,7 +406,7 @@ def main():
         "maximum_local_vertex_shift_by_mesh": shifts,
         "hidden_bulky_mesh_count": 0,
         "hidden_bulky_meshes": [],
-        "generated_cascade_mesh_count": 0,
+        "generated_cascade_mesh_count": 0,\n        "all_original_meshes_retained": len(meshes) == 408,
         "shape_description": "existing side mantles and long locks retained as main hair volume; narrowed depth, smooth interlocking S-waves through all original rear locks; no added detached ribbons or bag-like silhouette",
         "reference_match": "long continuous twin-side cascades and layered rear locks flowing naturally from crown to shoulders",
         "actions_before": actions_before,
