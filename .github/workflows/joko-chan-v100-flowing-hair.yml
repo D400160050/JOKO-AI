@@ -2,13 +2,7 @@ name: JOKO-CHAN v100 Flowing Hair Candidate
 on:
   push:
     branches:
-      - feature/gemini-3.5-flash-lite-filament
-    paths:
-      - "tools/3d/refine_back_hair_v100.py"
-      - ".github/workflows/joko-chan-v100-flowing-hair.yml"
-  pull_request:
-    branches:
-      - main
+      - review/joko-chan-v100-natural-hair
     paths:
       - "tools/3d/refine_back_hair_v100.py"
       - ".github/workflows/joko-chan-v100-flowing-hair.yml"
