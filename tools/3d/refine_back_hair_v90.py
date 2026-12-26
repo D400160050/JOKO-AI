@@ -1,8 +1,9 @@
 """Create a separate v90 flowing-hair candidate from the untouched v82 GLB.
 
-Design target: ordinary flowing hair with a continuous shallow undercoat and softly
-overlapping locks. No pouch-like bulk or isolated slab shapes. Vertex positions only are adjusted
-on selected rear-hair meshes; original vertex groups, weights, armature, actions,
+Design target: long, soft side cascades that arc outward from the crown, then fall in
+connected waves to the shoulders and back. Preserve the original hair materials and all
+rigged layers while smoothing plate-like locks into overlapping strands. Vertex positions only are adjusted
+on selected hair meshes; original vertex groups, weights, armature, actions,
 materials, and the source GLB are preserved. Outputs a review BLEND and GLB.
 """
 import argparse
@@ -362,7 +363,7 @@ def main():
         "target_mesh_count": len(targets),
         "target_meshes": [o.name for o in targets],
         "modified_vertex_count": changed_vertices,
-                "maximum_local_vertex_shift_by_mesh": shifts,
+        "maximum_local_vertex_shift_by_mesh": shifts,
         "hidden_bulky_mesh_count": 0,
         "hidden_bulky_meshes": [],
         "shape_description": "all rear and side hair layers restored; long side cascades curved into soft S-waves; back locks flattened and overlapped; no pouch volume",
@@ -376,6 +377,7 @@ def main():
         "rig_preserved": True,
         "source_geometry_modified": False,
         "candidate_geometry_modified": True,
+        "all_target_meshes_visible": True,
         "before_previews": {k: base + "_before_" + k + ".png" for k in cameras},
         "after_previews": {k: base + "_after_" + k + ".png" for k in cameras},
         "candidate_blend": blend_path,
