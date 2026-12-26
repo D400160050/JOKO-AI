@@ -1,7 +1,7 @@
 """Create a separate v85 back-hair drape candidate from the untouched v82 GLB.
 
-Design target: a cohesive, rounded rear hair mass that drapes like a soft backpack,
-while retaining visible sculpted strand layers. Vertex positions only are adjusted
+Design target: ordinary flowing hair with a continuous shallow undercoat and softly
+overlapping locks. No pouch-like bulk or isolated slab shapes. Vertex positions only are adjusted
 on selected rear-hair meshes; original vertex groups, weights, armature, actions,
 materials, and the source GLB are preserved. Outputs a review BLEND and GLB.
 """
@@ -214,7 +214,7 @@ def setup_review():
     if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
         scene.eevee.taa_render_samples = 48
 
-    collection = bpy.data.collections.new("V84_BACK_DRAPE_REVIEW_ONLY")
+    collection = bpy.data.collections.new("V85_BACK_DRAPE_REVIEW_ONLY")
     scene.collection.children.link(collection)
     target = Vector((0.0, 0.0, 1.43))
     views = [
@@ -226,19 +226,19 @@ def setup_review():
     ]
     cameras = {}
     for label, direction in views:
-        data = bpy.data.cameras.new("V84_BACK_DRAPE_" + label.upper())
+        data = bpy.data.cameras.new("V85_BACK_DRAPE_" + label.upper())
         data.type = "ORTHO"
         data.ortho_scale = 2.55
-        cam = bpy.data.objects.new("V84_BACK_DRAPE_" + label.upper(), data)
+        cam = bpy.data.objects.new("V85_BACK_DRAPE_" + label.upper(), data)
         collection.objects.link(cam)
         cam.location = target + direction
         aim(cam, target)
         cameras[label] = cam
 
     for name, loc, energy, size in [
-        ("V84_NaturalFlow_Key", (1.2, -1.8, 2.8), 650, 2.0),
-        ("V84_BackDrape_Fill", (-1.8, -1.0, 1.7), 420, 2.2),
-        ("V84_BackDrape_Rim", (0.0, 1.8, 2.6), 760, 1.8),
+        ("V85_NaturalFlow_Key", (1.2, -1.8, 2.8), 650, 2.0),
+        ("V85_NaturalFlow_Fill", (-1.8, -1.0, 1.7), 420, 2.2),
+        ("V85_BackDrape_Rim", (0.0, 1.8, 2.6), 760, 1.8),
     ]:
         data = bpy.data.lights.new(name, "AREA")
         data.energy = energy
@@ -261,7 +261,7 @@ def render_views(scene, cameras, base, suffix):
         if not os.path.isfile(path) or os.path.getsize(path) < 1000:
             raise RuntimeError("Missing render: " + path)
         outputs[label] = os.path.basename(path)
-        print("V84_BACK_DRAPE_%s_%s=%s" % (suffix.upper(), label.upper(), path))
+        print("V85_BACK_DRAPE_%s_%s=%s" % (suffix.upper(), label.upper(), path))
     return outputs
 
 
@@ -288,7 +288,7 @@ def main():
     weights_before = weight_signature(meshes)
     materials_before = sorted(m.name for m in bpy.data.materials)
     scene, cameras = setup_review()
-    base = os.path.join(out_dir, "joko-chan-v84-natural-flow")
+    base = os.path.join(out_dir, "joko-chan-v85-natural-flow")
     render_views(scene, cameras, base, "before")
 
     changed_vertices = 0
@@ -317,8 +317,8 @@ def main():
     after_views = render_views(scene, cameras, base, "after")
     scene.camera = cameras["side"]
     scene.render.filepath = base + "_after_side.png"
-    blend_path = os.path.join(out_dir, "joko-chan-v84-back-drape-candidate.blend")
-    glb_path = os.path.join(out_dir, "joko-chan-v84-back-drape-candidate.glb")
+    blend_path = os.path.join(out_dir, "joko-chan-v85-natural-flow-candidate.blend")
+    glb_path = os.path.join(out_dir, "joko-chan-v85-natural-flow-candidate.glb")
 
     # Export only the character meshes and rig; review cameras/lights remain in BLEND only.
     bpy.ops.object.select_all(action="DESELECT")
@@ -349,11 +349,7 @@ def main():
         "modified_vertex_count": changed_vertices,
         "maximum_local_vertex_shift_by_mesh": strengths,
         "shape_description": "continuous shallow undercoat with softened, overlapping natural hair locks; no added pouch volume",
-        "undercoat_volume_modifier": {
-            "name": "V84_BackDrape_Volume",
-            "thickness": 0.055,
-            "offset": 0.35,
-        },
+        "undercoat_continuity_adjustment": "shallow contour-following surface; no Solidify modifier or pouch volume",
         "actions_before": actions_before,
         "actions_after": actions_after,
         "armature_bones_preserved": True,
@@ -371,13 +367,13 @@ def main():
         "glb_export_error": glb_export_error,
         "review_status": "natural hair-flow candidate; inspect side and rear close-ups before runtime approval",
     }
-    report_path = os.path.join(out_dir, "joko-chan-v84-back-drape-report.json")
+    report_path = os.path.join(out_dir, "joko-chan-v85-natural-flow-report.json")
     with open(report_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
-    print("V84_BACK_DRAPE_BLEND=" + blend_path)
-    print("V84_BACK_DRAPE_GLB_STATUS=" + glb_export_status)
-    if glb_export_error: print("V84_BACK_DRAPE_GLB_ERROR=" + glb_export_error)
-    print("V84_BACK_DRAPE_REPORT=" + report_path)
+    print("V85_BACK_DRAPE_BLEND=" + blend_path)
+    print("V85_BACK_DRAPE_GLB_STATUS=" + glb_export_status)
+    if glb_export_error: print("V85_BACK_DRAPE_GLB_ERROR=" + glb_export_error)
+    print("V85_BACK_DRAPE_REPORT=" + report_path)
 
 
 if __name__ == "__main__":
