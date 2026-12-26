@@ -435,6 +435,7 @@ def main():
         "root_attachment_mode": "rigid-head-parent-with-independent-scalp-and-face-bvhs",
         "conformation_surfaces": [obj.name for obj in head_surface_objects],
         "independent_surface_bvhs": True,
+        "projected_vertex_count": len(side_root_distances) + len(back_root_distances),
         "root_skin_weight_source": "rigid head-parent attachment; no armature skin modifier on candidate strands",
         "new_meshes_use_armature_modifier": False,
         "shape_description": "19 locks have upper 68-74 percent conformed against independent scalp-cap and face-shell BVHs; undercoat excluded from projection to avoid false rear-shell hits",
