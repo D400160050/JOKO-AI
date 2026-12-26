@@ -515,6 +515,8 @@ def main():
         "generated_cascade_mesh_count": len(cascade_meshes),
         "generated_cascade_meshes": [o.name for o in cascade_meshes],
         "generated_cascade_vertex_count": sum(len(o.data.vertices) for o in cascade_meshes),
+        "generated_cascade_armature_modifier_count": sum(1 for o in cascade_meshes if any(m.type == "ARMATURE" and m.object == armatures[0] for m in o.modifiers)),
+        "generated_cascade_vertex_groups": sorted({g.name for o in cascade_meshes for g in o.vertex_groups}),
         "hidden_bulky_meshes": hidden_bulky,
         "shape_description": "two sets of four tapered, independently skinned, wavy cascade ribbons added; broad side plates omitted from silhouette; back locks narrowed and overlapped",
         "reference_match": "eight new twin-side S-curved ribbons with tapered tips, plus existing fine strands; no bag-like rear mass",
@@ -534,7 +536,7 @@ def main():
         "candidate_glb": glb_path if glb_export_status == "exported" else None,
         "glb_export_status": glb_export_status,
         "glb_export_error": glb_export_error,
-        "review_status": "flowing-locks experiment; hidden mesh objects remain in BLEND and can be restored",
+        "review_status": "v92 skinned hair cascades; inspect front, side, and rear renders before runtime approval",
     }
     report_path = os.path.join(out_dir, "joko-chan-v92-flowing-locks-report.json")
     with open(report_path, "w", encoding="utf-8") as f:
