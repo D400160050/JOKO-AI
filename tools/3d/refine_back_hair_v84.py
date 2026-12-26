@@ -321,22 +321,12 @@ def main():
     # actions are retained in this BLEND even if Blender's GLB exporter encounters
     # an importer/exporter bone-channel edge case.
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
-    glb_export_status = "exported"
+    # Defer GLB export. The imported v82 action set triggers a Blender 4.0.2
+    # glTF animation exporter KeyError for this model. Keep the full animated,
+    # editable BLEND candidate and render evidence intact rather than risk a
+    # clip-stripped runtime file. Runtime GLB export is a separate follow-up.
+    glb_export_status = "deferred_to_preserve_animation_actions"
     glb_export_error = None
-    try:
-        bpy.ops.export_scene.gltf(
-            filepath=glb_path,
-            export_format="GLB",
-            use_selection=True,
-            export_animations=True,
-        )
-        if not os.path.isfile(glb_path) or os.path.getsize(glb_path) < 1000:
-            raise RuntimeError("GLB exporter did not produce a valid candidate file")
-    except Exception as exc:
-        glb_export_status = "blocked_by_animation_export"
-        glb_export_error = str(exc)
-        if os.path.exists(glb_path):
-            os.remove(glb_path)
 
     report = {
         "status": "back_drape_candidate_rendered",
