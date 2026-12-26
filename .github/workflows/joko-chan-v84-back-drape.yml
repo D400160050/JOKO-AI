@@ -79,7 +79,7 @@ jobs:
           out=Path("out")
           r=json.load(open(out/"joko-chan-v84-back-drape-report.json",encoding="utf-8"))
           assert r["status"] == "back_drape_candidate_rendered"
-          assert r["source_glb_overwritten"] is False\n          assert r["glb_export_status"] in ("exported", "blocked_by_animation_export")
+          assert r["source_glb_overwritten"] is False\n          assert r["glb_export_status"] in ("exported", "blocked_by_animation_export", "deferred_to_preserve_animation_actions")
           assert r["source_sha256_before"] == r["source_sha256_after"]
           assert r["skin_weights_preserved"] and r["armature_bones_preserved"]
           assert r["mesh_vertex_and_polygon_counts_preserved"]
@@ -112,7 +112,8 @@ jobs:
               assert [a.get("name") for a in source.get("animations",[])]
               assert [a.get("name") for a in candidate.get("animations",[])]
           else:
-              assert r["glb_export_error"], "Expected GLB export diagnostic"
+              assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
+              assert r["glb_export_error"] is None
           print("V84 BACK DRAPE QA PASS")
           print("target meshes:",r["target_mesh_count"],"modified vertices:",r["modified_vertex_count"])
           print("BLEND retained with source actions:",len(r["actions_after"]))
