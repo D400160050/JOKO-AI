@@ -317,13 +317,26 @@ def main():
     for obj in meshes + armatures:
         obj.select_set(True)
     bpy.context.view_layer.objects.active = armatures[0]
-    bpy.ops.export_scene.gltf(
-        filepath=glb_path,
-        export_format="GLB",
-        use_selection=True,
-        export_animations=True,
-    )
+    # Save the fully editable candidate first. The source GLB's imported animation
+    # actions are retained in this BLEND even if Blender's GLB exporter encounters
+    # an importer/exporter bone-channel edge case.
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+    glb_export_status = "exported"
+    glb_export_error = None
+    try:
+        bpy.ops.export_scene.gltf(
+            filepath=glb_path,
+            export_format="GLB",
+            use_selection=True,
+            export_animations=True,
+        )
+        if not os.path.isfile(glb_path) or os.path.getsize(glb_path) < 1000:
+            raise RuntimeError("GLB exporter did not produce a valid candidate file")
+    except Exception as exc:
+        glb_export_status = "blocked_by_animation_export"
+        glb_export_error = str(exc)
+        if os.path.exists(glb_path):
+            os.remove(glb_path)
 
     report = {
         "status": "back_drape_candidate_rendered",
@@ -355,14 +368,14 @@ def main():
         "before_previews": {k: base + "_before_" + k + ".png" for k in cameras},
         "after_previews": {k: base + "_after_" + k + ".png" for k in cameras},
         "candidate_blend": blend_path,
-        "candidate_glb": glb_path,
+        "candidate_glb": glb_path if glb_export_status == "exported" else None,\n        "glb_export_status": glb_export_status,\n        "glb_export_error": glb_export_error,
         "review_status": "visual candidate; not yet approved for runtime",
     }
     report_path = os.path.join(out_dir, "joko-chan-v84-back-drape-report.json")
     with open(report_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
     print("V84_BACK_DRAPE_BLEND=" + blend_path)
-    print("V84_BACK_DRAPE_GLB=" + glb_path)
+    print("V84_BACK_DRAPE_GLB_STATUS=" + glb_export_status)\n    if glb_export_error: print("V84_BACK_DRAPE_GLB_ERROR=" + glb_export_error)
     print("V84_BACK_DRAPE_REPORT=" + report_path)
 
 
