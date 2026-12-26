@@ -1,0 +1,135 @@
+name: JOKO-CHAN v104 Strand Flow Candidate
+on:
+  push:
+    branches:
+      - review/joko-chan-v104-parented-roots
+    paths:
+      - "tools/3d/refine_back_hair_v104.py"
+      - ".github/workflows/joko-chan-v104-parented-roots.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-parented-roots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate untouched v82 GLB
+        run: |
+          python3 - <<'PY'
+          import os, struct
+          p="assets/source/joko-chan-v82.glb"
+          assert os.path.isfile(p), p
+          with open(p,"rb") as f: h=f.read(12)
+          assert h[:4] == b'glTF'
+          version, length = struct.unpack('<II', h[4:])
+          assert version == 2 and length == os.path.getsize(p)
+          print("Untouched v82 source validated:", length, "bytes")
+          PY
+      - name: Install Blender and preview utilities
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-pil python3-numpy libegl1
+          blender --background --factory-startup --python-expr "import bpy; print('BLENDER_VERSION=' + bpy.app.version_string)"
+      - name: Build separate parented-roots base back-hair candidate
+        env:
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          mkdir -p out
+          blender -b --factory-startup --python-exit-code 1 --python tools/3d/refine_back_hair_v104.py 2>&1 | tee out/v104-parented-roots-build.log
+          test -s out/joko-chan-v104-parented-roots-candidate.blend
+          test -s out/joko-chan-v104-parented-roots-report.json
+      - name: Create before and after contact sheets
+        run: |
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import json, os
+          out="out"
+          report=json.load(open(os.path.join(out,"joko-chan-v104-parented-roots-report.json"),encoding="utf-8"))
+          labels=["front","oblique_left","oblique_right","side","back"]
+          for stage,key in (("before","before_previews"),("after","after_previews")):
+              thumbs=[]
+              for label in labels:
+                  p=report[key][label]
+                  im=Image.open(p).convert("RGB")
+                  im.thumbnail((480,480))
+                  tile=Image.new("RGB",(500,520),(24,20,42))
+                  tile.paste(im,((500-im.width)//2,8))
+                  ImageDraw.Draw(tile).text((12,492),label,fill=(235,232,255))
+                  thumbs.append(tile)
+              sheet=Image.new("RGB",(1500,1040),(16,14,29))
+              positions=[(0,0),(500,0),(1000,0),(250,520),(750,520)]
+              for im,pos in zip(thumbs,positions): sheet.paste(im,pos)
+              sheet.save(os.path.join(out,"joko-chan-v104-parented-roots-"+stage+"-contact-sheet.png"))
+          print("Before/after contact sheets created")
+          PY
+      - name: Validate deformation and preservation
+        run: |
+          python3 - <<'PY'
+          import json, os, struct
+          from pathlib import Path
+          out=Path("out")
+          r=json.load(open(out/"joko-chan-v104-parented-roots-report.json",encoding="utf-8"))
+          assert r["status"] == "scalp_weighted_hair_candidate_rendered"
+          assert r["source_glb_overwritten"] is False
+          assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
+          assert r["source_sha256_before"] == r["source_sha256_after"]
+          assert r["original_mesh_count"] == 408
+          assert r["created_mesh_count"] == 25
+          assert r["created_curtain_count"] == 0
+          assert r["created_side_cascade_count"] == 8
+          assert r["created_back_strand_count"] == 17
+          assert r["hidden_legacy_panel_count"] >= 12
+          assert r["original_mesh_topology_preserved"] is True
+          assert r["original_skin_weights_preserved"] is True
+          assert r["armature_bones_preserved"] is True
+          assert r["materials_preserved"] is True
+          assert r["all_new_roots_projected_to_scalp"] is True
+          assert r["scalp_parent_name"] is not None\n          assert r["root_attachment_mode"] in ("scalp-skin-weights", "head-controller-parent-with-progressive-hair-bone-influence")
+          assert r["max_side_root_projection_distance"] < 0.20
+          assert r["max_back_root_projection_distance"] < 0.20
+          assert len(r["actions_after"]) == 14
+          assert r["actions_before"] == r["actions_after"]
+          for k in ("before_previews","after_previews"):
+              for p in r[k].values(): assert os.path.getsize(p) > 1000, p
+          for name in ("joko-chan-v104-parented-roots-before-contact-sheet.png",
+                       "joko-chan-v104-parented-roots-after-contact-sheet.png"):
+              assert (out/name).stat().st_size > 1000
+          source_hash=r["source_sha256_before"]
+          assert source_hash == r["source_sha256_after"]
+          if r["glb_export_status"] == "exported":
+              def read_gltf_json(path):
+                  with open(path,"rb") as f:
+                      h=f.read(12)
+                      assert h[:4] == b"glTF"
+                      version,length=struct.unpack("<II",h[4:])
+                      assert version == 2 and length == os.path.getsize(path)
+                      while f.tell() < length:
+                          n,t=struct.unpack("<II",f.read(8))
+                          data=f.read(n)
+                          if t == 0x4E4F534A:
+                              return json.loads(data.decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+                  raise AssertionError("GLB JSON not found")
+              source=read_gltf_json("assets/source/joko-chan-v82.glb")
+              candidate=read_gltf_json(out/"joko-chan-v104-parented-roots-candidate.glb")
+              assert [a.get("name") for a in source.get("animations",[])]
+              assert [a.get("name") for a in candidate.get("animations",[])]
+          else:
+              assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
+              assert r["glb_export_error"] is None
+          print("V104 PARENTED ROOT QA PASS")
+          print("original meshes:",r["original_mesh_count"],"created hair meshes:",r["created_mesh_count"])
+          print("max root projection distances:",r["max_side_root_projection_distance"],r["max_back_root_projection_distance"])
+          print("BLEND retained with source actions:",len(r["actions_after"]))
+          print("GLB export status:",r["glb_export_status"])
+          print("source hash unchanged:",r["source_sha256_before"] == r["source_sha256_after"])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: joko-chan-v104-back-hair-drape-before-after
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
