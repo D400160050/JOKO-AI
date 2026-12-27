@@ -1000,3 +1000,5 @@ if __name__ == "__main__":
     main()
 
 # Rebuild trigger: preserve the existing v125 grouped-natural-hair candidate pipeline.
+
+# v125 workflow trigger marker: wider primary rear clumps above the retained hair underlayer.
