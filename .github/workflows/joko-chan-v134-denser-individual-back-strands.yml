@@ -2,10 +2,10 @@ name: JOKO-CHAN v134 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v134-strands-above-scalp-base
+      - review/joko-chan-v134-denser-individual-back-strands
     paths:
       - "tools/3d/refine_back_hair_v134.py"
-      - ".github/workflows/joko-chan-v134-strands-above-scalp-base.yml"
+      - ".github/workflows/joko-chan-v134-denser-individual-back-strands.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -116,7 +116,7 @@ jobs:
           assert r["back_strands_are_separate_meshes"] is True
           assert r["back_strand_root_rows"] == 16
           assert r["back_strand_root_columns"] == 20
-          assert r["created_individual_back_strand_count"] == 240
+          assert r["created_individual_back_strand_count"] == 320
           assert r["back_strands_are_separate_meshes"] is True
           assert r["back_strand_half_width_max"] == 0.0048
           assert r["rear_clump_count"] == 0
