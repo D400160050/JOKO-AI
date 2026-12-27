@@ -1009,3 +1009,5 @@ if __name__ == "__main__":
 # v133 QA refresh: metrics and assertions synchronized to 240 individual rear strands.
 
 # v133 render trigger: expose each tapered strand above the scalp-conformal base layer.
+
+# Trigger v133 strand-on-shell candidate render.
