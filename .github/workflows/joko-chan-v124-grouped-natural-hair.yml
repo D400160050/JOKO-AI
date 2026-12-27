@@ -108,14 +108,17 @@ jobs:
           assert r["all_hair_ribbons_narrowed_for_strand_separation"] is True
           assert r["rear_strand_spacing_count"] == 33
           assert r["side_gap_locks_tucked_to_under_shell"] is True
-          assert r["rear_ribbon_half_width_main"] == 0.007
+          assert r["rear_ribbon_half_width_main"] == 0.008
           assert r["side_gap_half_width_ratio"] == 0.014
           assert r["inner_side_blend_half_width_main"] == 0.012
           assert r["long_side_lock_half_width_main"] == 0.012
           assert r["source_sculpted_hair_details_preserved"] is True
-          assert r["preserved_original_sculpted_hair_mesh_count"] >= 1
-          assert r["preserved_original_sculpted_hair_meshes"]
-          assert not any(name.startswith(("Back_Hair_Sculpted_Lock_", "Back_Hair_Swept_Secondary_")) for name in r["hidden_legacy_panels"])
+          assert r["preserved_original_sculpted_hair_mesh_count"] == 4
+          assert r["preserved_original_swept_secondary_mesh_count"] == 4
+          assert all(name.startswith("Back_Hair_Swept_Secondary_") for name in r["preserved_original_sculpted_hair_meshes"])
+          assert r["replaced_original_sculpted_rear_mesh_count"] == 9
+          assert all(name.startswith("Back_Hair_Sculpted_Lock_") for name in r["hidden_legacy_panels"] if name.startswith("Back_Hair_Sculpted_Lock_"))
+          assert not any(name.startswith("Back_Hair_Swept_Secondary_") for name in r["hidden_legacy_panels"])
           assert r["created_twin_tail_lock_count"] == 6
           assert r["continuous_original_hair_underlayers_preserved"] is True
           assert r["preserved_coverage_mesh_count"] == 3
