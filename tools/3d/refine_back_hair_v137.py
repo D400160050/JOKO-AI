@@ -1091,3 +1091,5 @@ if __name__ == "__main__":
 # v137 trigger: add 112 scalp-following individual upper-crown strands.
 
 # v137 build trigger: scalp-following upper crown strands and tighter side cascade paths.
+
+# v137 render trigger: dense 16x28 crown grid, 448 independent crown strands.
