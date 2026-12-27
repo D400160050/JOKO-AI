@@ -1,10 +1,10 @@
 """Build v104 Soft Layered face-framing hair from untouched JOKO-CHAN v82.
 
-Improves v104 by bringing two long face-framing locks forward along the cheeks, adding
+Improves v103 by bringing two long face-framing locks forward along the cheeks, adding
 a second fine front lock on each side, relaxing the rear curtain into a soft S-wave,
 and retaining scalp-projected roots, rig compatibility and the 14 source actions.
 This remains a review-only Blender candidate; the source GLB is never overwritten.
-""
+"""
 import argparse
 import hashlib
 import json
