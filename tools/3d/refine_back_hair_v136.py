@@ -1088,3 +1088,5 @@ if __name__ == "__main__":
 # v136 build trigger: denser 320 individually tapered rear hair strands in sixteen scalp-root rows.
 
 # v136 trigger: add 112 scalp-following individual upper-crown strands.
+
+# v136 build trigger: scalp-following upper crown strands and tighter side cascade paths.
