@@ -1043,3 +1043,5 @@ if __name__ == "__main__":
 # Rebuild trigger: preserve the existing v126 grouped-natural-hair candidate pipeline.
 
 # v126 workflow trigger marker: wider primary rear clumps above the retained hair underlayer.
+
+# v126 build trigger: hide the long occipital veil while keeping scalp coverage on a conformal rear cap.
