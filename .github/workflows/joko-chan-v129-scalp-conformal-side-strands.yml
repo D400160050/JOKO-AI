@@ -2,10 +2,10 @@ name: JOKO-CHAN v129 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v129-deeper-rear-clumps
+      - review/joko-chan-v129-scalp-conformal-side-strands
     paths:
       - "tools/3d/refine_back_hair_v129.py"
-      - ".github/workflows/joko-chan-v129-deeper-rear-clumps.yml"
+      - ".github/workflows/joko-chan-v129-scalp-conformal-side-strands.yml"
   workflow_dispatch:
 permissions:
   contents: read
