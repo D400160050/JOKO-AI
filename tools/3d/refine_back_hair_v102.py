@@ -258,9 +258,14 @@ def main():
         if not hair_mesh_name(obj.name):
             continue
         if obj.name == "Back_Hair_Occipital_Undercoat_Sculpted":
-            tree = face_tree
-        else:
-            tree = hair_surface_for(obj.name, face_tree, undercoat_tree)
+            # Keep the continuous rear undercoat as the attachment reference.
+            # Moving the reference mesh itself would invert the correction.
+            reports[obj.name] = {
+                "moved_vertices": 0, "max_shift": 0.0,
+                "anchor_candidates": 0, "skipped_as_reference_surface": True,
+            }
+            continue
+        tree = hair_surface_for(obj.name, face_tree, undercoat_tree)
         data = anchor_existing_mesh(obj, tree)
         reports[obj.name] = data
         total_moved += data["moved_vertices"]
