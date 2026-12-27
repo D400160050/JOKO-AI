@@ -23,7 +23,7 @@ UNDERCOAT_NAME = "Back_Hair_Occipital_Undercoat_Sculpted"
 # Preserve the original sculpted rear locks and swept secondary strands. These
 # source details add natural strand breakup, so only the broad legacy slabs below
 # are hidden and replaced by layered ribbons. 
-HIDE_PREFIXES = ()
+HIDE_PREFIXES = ("Back_Hair_Sculpted_Lock_",)
 HIDE_NAMES = {"Long_Hair_Outer_L", "Long_Hair_Outer_R", "Long_Hair_L", "Long_Hair_R", "Side_Hair_Mantle_L", "Side_Hair_Mantle_R"}
 COVERAGE_MESH_NAMES = {
     "Temple_Hair_Panel_L", "Temple_Hair_Panel_R",
@@ -792,6 +792,14 @@ def main():
     )
     if not preserved_sculpted_hair_meshes:
         raise RuntimeError("Original sculpted rear hair details were not preserved")
+    preserved_swept_secondary_count = sum(
+        name.startswith("Back_Hair_Swept_Secondary_")
+        for name in preserved_sculpted_hair_meshes
+    )
+    replaced_sculpted_rear_count = sum(
+        name.startswith("Back_Hair_Sculpted_Lock_")
+        for name in hidden
+    )
     preserved_coverage_meshes = sorted(
         obj.name for obj in original_meshes
         if obj.name in COVERAGE_MESH_NAMES
@@ -841,6 +849,8 @@ def main():
         "smooth_rear_curtain_removed": True,
         "preserved_original_sculpted_hair_mesh_count": len(preserved_sculpted_hair_meshes),
         "preserved_original_sculpted_hair_meshes": preserved_sculpted_hair_meshes,
+        "preserved_original_swept_secondary_mesh_count": preserved_swept_secondary_count,
+        "replaced_original_sculpted_rear_mesh_count": replaced_sculpted_rear_count,
         "source_sculpted_hair_details_preserved": True,
         "created_side_scalp_shell_count": len(side_scalp_shells),
         "side_scalp_shell_names": [o.name for o in side_scalp_shells],
@@ -901,9 +911,9 @@ def main():
         "actions_after": actions_after,
         "materials_preserved": True,
         "all_new_roots_projected_to_scalp": True,
-        "shape_description": "Soft Layered style preserving the original sculpted rear locks and swept secondary source strands; the rear silhouette is built from five coherent hair clumps containing thirty-three separate tapered locks with visible channels between clumps, supported by thirty-six side coverage locks, sixteen inner-side blend ribbons, tapered long-side locks, face-frame and twin-tail layers",
+        "shape_description": "Soft Layered style replacing nine broad original sculpted rear sheets with five coherent hair clumps containing thirty-three separate tapered locks and visible channels between groups; four original swept secondary strands remain, while the occipital undercoat, temple panels, thirty-six side coverage locks, sixteen inner-side blend ribbons, tapered long-side locks, face-frame and twin-tail layers keep coverage and silhouette intact",
         "face_framing_style": "two long cheek-following locks plus two finer companion locks, sweeping forward before turning back toward the shoulders",
-        "rear_curtain_style": "no smooth rear curtain sheet; original sculpted rear source locks stay visible beneath five organized rear hair clumps, each made from six or seven separate tapered S-curve locks with deliberate channels between groups",
+        "rear_curtain_style": "five organized rear hair clumps, each made from six or seven separate tapered S-curve locks with deliberate channels between groups; nine broad sculpted source sheets are replaced, while four thinner swept secondary strands remain as fine source detail",
         "crown_flow_style": "thirteen thin individual strands sweeping rearward over the crown, with alternating phases and tapered tips",
         "side_gap_style": "eighteen fine scalp-projected locks per side, tucked close to the under-shell with restrained ridges and staggered wave phases for scalp coverage without detached loop shapes",
         "inner_side_blend_style": "eight fine narrow projected blend ribbons per side, sitting close to the base layer to merge the scalp shell into the outer side curtain",
@@ -922,7 +932,7 @@ def main():
         "candidate_blend": blend_path,
         "glb_export_status": "deferred_to_preserve_animation_actions",
         "glb_export_error": None,
-        "review_status": "review five angles to confirm five rear hair clumps are visually distinct without reading as five rigid panels, individual locks remain visible within each clump, side coverage stays attached around headphone, and no bald scalp patches or detached loops appear"
+        "review_status": "review five angles to confirm five rear hair clumps are visually distinct, broad sculpted sheets no longer mask the grouped locks, four swept source accents remain, the undercoat keeps scalp covered, and headphone-side coverage has no bald patches or detached loops"
     }
     report_path = os.path.join(out_dir, "joko-chan-v124-visible-side-hair-report.json")
     with open(report_path, "w", encoding="utf-8") as f:
