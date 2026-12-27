@@ -116,9 +116,9 @@ jobs:
           assert r["back_strands_are_separate_meshes"] is True
           assert r["back_strand_root_rows"] == 12
           assert r["back_strand_root_columns"] == 20
-          assert r["created_individual_back_strand_count"] == 120
+          assert r["created_individual_back_strand_count"] == 240
           assert r["back_strands_are_separate_meshes"] is True
-          assert r["back_strand_half_width_max"] == 0.0042
+          assert r["back_strand_half_width_max"] == 0.0048
           assert r["rear_clump_count"] == 0
           assert r["rear_locks_per_clump"] == []
           assert r["rear_clump_centers"] == []
@@ -126,8 +126,8 @@ jobs:
           assert r["all_hair_ribbons_narrowed_for_strand_separation"] is True
           assert r["rear_strand_spacing_count"] == 240
           assert r["side_gap_locks_tucked_to_under_shell"] is True
-          assert r["rear_ribbon_half_width_main"] == 0.0042
-          assert r["side_gap_half_width_ratio"] == 0.0075
+          assert r["rear_ribbon_half_width_main"] == 0.0048
+          assert r["side_gap_half_width_ratio"] == 0.0065
           assert r["inner_side_blend_half_width_main"] == 0.007
           assert r["long_side_lock_half_width_main"] == 0.0065
           assert r["source_sculpted_hair_details_preserved"] is True
