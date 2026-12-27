@@ -1025,3 +1025,5 @@ if __name__ == "__main__":
 # v129 rebuild marker: reproject crown, side transition and long-side strands to scalp.
 
 # Trigger v129 scalp-conformal side strand rebuild.
+
+# Trigger v129 candidate build after correcting workflow branch filters.
