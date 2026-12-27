@@ -2,10 +2,10 @@ name: JOKO-CHAN v128 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v128-side-undercoat-and-longer-back
+      - review/joko-chan-v128-deeper-rear-clumps
     paths:
       - "tools/3d/refine_back_hair_v128.py"
-      - ".github/workflows/joko-chan-v128-side-undercoat-and-longer-back.yml"
+      - ".github/workflows/joko-chan-v128-deeper-rear-clumps.yml"
   workflow_dispatch:
 permissions:
   contents: read
