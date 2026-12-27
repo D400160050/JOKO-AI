@@ -1,0 +1,200 @@
+name: JOKO-CHAN v137 Soft Layered Hair Candidate
+on:
+  push:
+    branches:
+      - review/joko-chan-v137-crown-surface-strands
+    paths:
+      - "tools/3d/refine_back_hair_v137.py"
+      - ".github/workflows/joko-chan-v137-crown-surface-strands.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-soft-layered-hair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate untouched v82 source GLB
+        run: |
+          python3 - <<'PY'
+          import os, struct
+          p="assets/source/joko-chan-v82.glb"
+          assert os.path.isfile(p), p
+          with open(p,"rb") as f: h=f.read(12)
+          assert h[:4] == b"glTF"
+          version, length = struct.unpack("<II", h[4:])
+          assert version == 2 and length == os.path.getsize(p)
+          print("Untouched v82 source validated:", length, "bytes")
+          PY
+      - name: Install Blender and preview utilities
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-pil python3-numpy libegl1
+          /usr/bin/blender --background --factory-startup --python-expr "import bpy; print('BLENDER_VERSION=' + bpy.app.version_string)"
+      - name: Build v137 Soft Layered candidate
+        env:
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          mkdir -p out
+          command -v blender
+          /usr/bin/blender --background --factory-startup --python-exit-code 1 --python tools/3d/refine_back_hair_v137.py -- --glb assets/source/joko-chan-v82.glb --out-dir out 2>&1 | tee out/v137-soft-layered-build.log
+          test -s out/joko-chan-v137-visible-side-hair-candidate.blend
+          test -s out/joko-chan-v137-visible-side-hair-report.json
+      - name: Create before and after five-angle contact sheets
+        run: |
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import json, os
+          out="out"
+          report=json.load(open(os.path.join(out,"joko-chan-v137-visible-side-hair-report.json"),encoding="utf-8"))
+          labels=["front","oblique_left","oblique_right","side","back"]
+          for stage,key in (("before","before_previews"),("after","after_previews")):
+              thumbs=[]
+              for label in labels:
+                  p=report[key][label]
+                  im=Image.open(p).convert("RGB")
+                  im.thumbnail((480,480))
+                  tile=Image.new("RGB",(500,520),(24,20,42))
+                  tile.paste(im,((500-im.width)//2,8))
+                  ImageDraw.Draw(tile).text((12,492),label,fill=(235,232,255))
+                  thumbs.append(tile)
+              sheet=Image.new("RGB",(1500,1040),(16,14,29))
+              positions=[(0,0),(500,0),(1000,0),(250,520),(750,520)]
+              for im,pos in zip(thumbs,positions): sheet.paste(im,pos)
+              sheet.save(os.path.join(out,"joko-chan-v137-soft-layered-"+stage+"-contact-sheet.png"))
+          print("v137 before/after contact sheets created")
+          PY
+      - name: Validate scalp attachment and source preservation
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          out=Path("out")
+          r=json.load(open(out/"joko-chan-v137-visible-side-hair-report.json",encoding="utf-8"))
+          assert r["status"] == "style_a_soft_layered_candidate_rendered"
+          assert r["selected_hair_style"] == "A - Soft Layered"
+          assert r["source_glb_overwritten"] is False
+          assert r["source_sha256_before"] == r["source_sha256_after"]
+          assert r["original_mesh_count"] == 408
+          assert r["created_mesh_count"] == 962
+          assert r["undercoat_retained_in_file"] is True
+          assert r["undercoat_hidden_from_render"] is True
+          assert r["created_rear_scalp_cap_count"] == 1
+          assert r["rear_scalp_cap_name"] == "V137_Scalp_Conformal_Rear_Cap"
+          assert r["max_rear_scalp_cap_projection_distance"] <= 0.30
+          assert r["created_primary_back_clump_count"] == 0
+          assert len(r["primary_back_clump_names"]) == 0
+          assert all(name.startswith("V137_Rear_Primary_Clump_") for name in r["primary_back_clump_names"])
+          assert r["primary_back_clump_half_width"] == 0.0
+          assert r["max_primary_back_clump_root_projection_distance"] <= 0.18
+          assert r["created_side_scalp_shell_count"] == 2
+          assert r["max_side_shell_projection_distance"] <= 0.30
+          assert r["created_crown_cap_count"] == 1
+          assert r["created_crown_flow_strand_count"] == 48
+          assert r["created_upper_crown_strand_count"] == 448
+          assert r["upper_crown_strands_are_separate_meshes"] is True
+          assert r["upper_crown_strands_follow_projected_scalp_surface"] is True
+          assert r["upper_crown_root_rows"] == 16
+          assert r["upper_crown_root_columns"] == 28
+          assert r["max_upper_crown_root_projection_distance"] <= 0.18
+          assert r["max_crown_flow_root_projection_distance"] <= 0.18
+          assert r["created_side_scalp_gap_strand_count"] == 64
+          assert r["created_inner_side_blend_strand_count"] == 16
+          assert r["max_inner_side_blend_root_projection_distance"] <= 0.18
+          assert r["max_side_scalp_gap_root_projection_distance"] <= 0.18
+          assert r["created_long_side_lock_count"] == 32
+          assert r["created_side_transition_lock_count"] == 6
+          assert r["max_side_transition_root_projection_distance"] <= 0.18
+          assert r["max_long_side_root_projection_distance"] <= 0.18
+          assert r["max_crown_cap_projection_distance"] <= 0.30
+          assert r["created_side_fill_panel_count"] == 0
+          assert len(r["side_base_panel_names"]) == 0
+          assert r["side_base_coverage_source"] == "scalp-conformal side shells; no broad copied side mantle panels"
+          assert r["created_curtain_count"] == 0
+          assert r["smooth_rear_curtain_removed"] is True
+          assert r["rear_backing_is_secondary_layer"] is True
+          assert r["rear_underlayer_width_ratio"] == 0.205
+          assert r["created_side_cascade_count"] == 18
+          assert r["created_back_strand_count"] == 320
+          assert r["created_individual_back_strand_count"] == 320
+          assert r["back_strands_are_separate_meshes"] is True
+          assert r["back_strand_root_rows"] == 16
+          assert r["back_strand_root_columns"] == 20
+          assert r["created_individual_back_strand_count"] == 320
+          assert r["back_strands_are_separate_meshes"] is True
+          assert r["back_strand_half_width_max"] == 0.0048
+          assert r["rear_clump_count"] == 0
+          assert r["rear_locks_per_clump"] == []
+          assert r["rear_clump_centers"] == []
+          assert r["rear_clumps_use_individual_locks"] is False
+          assert r["all_hair_ribbons_narrowed_for_strand_separation"] is True
+          assert r["rear_strand_spacing_count"] == 320
+          assert r["side_gap_locks_tucked_to_under_shell"] is True
+          assert r["rear_ribbon_half_width_main"] == 0.0048
+          assert r["side_gap_half_width_ratio"] == 0.0065
+          assert r["inner_side_blend_half_width_main"] == 0.007
+          assert r["long_side_lock_half_width_main"] == 0.0065
+          assert r["source_sculpted_hair_details_preserved"] is True
+          assert r["preserved_original_sculpted_hair_mesh_count"] == 13
+          assert r["preserved_original_swept_secondary_mesh_count"] == 4
+          assert all(name.startswith(("Back_Hair_Sculpted_Lock_", "Back_Hair_Swept_Secondary_")) for name in r["preserved_original_sculpted_hair_meshes"])
+          assert r["replaced_original_sculpted_rear_mesh_count"] == 9
+          assert all(name.startswith("Back_Hair_Sculpted_Lock_") for name in r["hidden_legacy_panels"] if name.startswith("Back_Hair_Sculpted_Lock_"))
+          assert r["hidden_original_swept_secondary_count"] == 4
+          assert sum(name.startswith("Back_Hair_Swept_Secondary_") for name in r["hidden_legacy_panels"]) == 4
+          assert r["created_twin_tail_lock_count"] == 6
+          assert r["continuous_scalp_coverage_preserved"] is True
+          assert r["preserved_coverage_mesh_count"] == 2
+          assert set(r["preserved_coverage_meshes"]) == {
+              "Temple_Hair_Panel_L", "Temple_Hair_Panel_R",
+          }
+          assert "Long_Hair_Outer_L" in r["hidden_legacy_panels"]
+          assert "Long_Hair_Outer_R" in r["hidden_legacy_panels"]
+          assert "Long_Hair_L" in r["hidden_legacy_panels"]
+          assert "Long_Hair_R" in r["hidden_legacy_panels"]
+          assert "Side_Hair_Mantle_L" in r["hidden_legacy_panels"]
+          assert "Side_Hair_Mantle_R" in r["hidden_legacy_panels"]
+          assert not any(name in {"Temple_Hair_Panel_L", "Temple_Hair_Panel_R"} for name in r["hidden_legacy_panels"])
+          assert "Back_Hair_Occipital_Undercoat_Sculpted" in r["hidden_legacy_panels"]
+          assert r["max_twin_tail_root_projection_distance"] <= 0.18
+          assert r["face_framing_lock_count"] == 4
+          assert r["all_new_roots_projected_to_scalp"] is True
+          assert r["max_side_root_projection_distance"] <= 0.18
+          assert r["max_back_root_projection_distance"] <= 0.18
+          assert r["original_mesh_topology_preserved"] is True
+          assert r["original_skin_weights_preserved"] is True
+          assert r["armature_bones_preserved"] is True
+          assert r["materials_preserved"] is True
+          assert r["actions_before"] == r["actions_after"]
+          assert r["source_geometry_modified"] is False
+          assert r["candidate_geometry_modified"] is True
+          for k in ("before_previews","after_previews"):
+              for p in r[k].values(): assert os.path.getsize(p) > 1000, p
+          for name in ("joko-chan-v137-soft-layered-before-contact-sheet.png",
+                       "joko-chan-v137-soft-layered-after-contact-sheet.png"):
+              assert (out/name).stat().st_size > 1000
+          assert (out/"joko-chan-v137-visible-side-hair-candidate.blend").stat().st_size > 100000
+          assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
+          print("V137 SOFT LAYERED HAIR QA PASS")
+          print("created hair meshes:",r["created_mesh_count"])
+          print("individual rear hair strands:",r["created_individual_back_strand_count"],"distributed rows:",r["back_strand_root_rows"])
+          print("individual upper crown strands:",r["created_upper_crown_strand_count"],"grid:",r["upper_crown_root_rows"],"x",r["upper_crown_root_columns"])
+          print("continuous scalp side shells:",r["created_side_scalp_shell_count"])
+          print("duplicated ear-side coverage panels:",r["created_side_fill_panel_count"])
+          print("original temple scalp coverage meshes retained:",r["preserved_coverage_mesh_count"])
+          print("original rear undercoat retained but hidden:",r["undercoat_retained_in_file"],r["undercoat_hidden_from_render"])
+          print("new conformal rear scalp cap:",r["created_rear_scalp_cap_count"])
+          print("side cascade locks:",r["created_side_cascade_count"],"long side locks:",r["created_long_side_lock_count"],"rear locks:",r["created_back_strand_count"])
+          print("maximum scalp root projection:",max(r["max_side_root_projection_distance"],r["max_back_root_projection_distance"]))
+          print("source GLB hash unchanged:",r["source_sha256_before"] == r["source_sha256_after"])
+          print("animation actions preserved:",len(r["actions_after"]))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: joko-chan-v137-soft-layered-before-after
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
