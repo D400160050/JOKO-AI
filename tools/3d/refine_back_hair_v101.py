@@ -95,8 +95,11 @@ def scalp_layout(scalp):
     center = Vector([(lo[i] + hi[i]) * 0.5 for i in range(3)])
     nose = bpy.data.objects.get("Face_Nose_Highlight")
     front_sign = 1.0
-    if nose is not None:
-        nose_center = nose.matrix_world @ Vector((0.0, 0.0, 0.0))
+    if nose is not None and nose.type == "MESH" and len(nose.data.vertices):
+        # Use the actual nose mesh vertices, not the object's origin (which can
+        # sit at the character origin and reverse front/back inference).
+        nose_world = [nose.matrix_world @ v.co for v in nose.data.vertices]
+        nose_center = sum(nose_world, Vector((0.0, 0.0, 0.0))) / len(nose_world)
         delta = nose_center[d_axis] - center[d_axis]
         if abs(delta) > 1e-5:
             front_sign = 1.0 if delta > 0 else -1.0
