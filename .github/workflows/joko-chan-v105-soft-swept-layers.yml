@@ -1,0 +1,118 @@
+name: JOKO-CHAN v105 Soft Layered Hair Candidate
+on:
+  push:
+    branches:
+      - review/joko-chan-v105-soft-swept-layers
+    paths:
+      - "tools/3d/refine_back_hair_v105.py"
+      - ".github/workflows/joko-chan-v105-soft-swept-layers.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-soft-layered-hair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate untouched v82 source GLB
+        run: |
+          python3 - <<'PY'
+          import os, struct
+          p="assets/source/joko-chan-v82.glb"
+          assert os.path.isfile(p), p
+          with open(p,"rb") as f: h=f.read(12)
+          assert h[:4] == b"glTF"
+          version, length = struct.unpack("<II", h[4:])
+          assert version == 2 and length == os.path.getsize(p)
+          print("Untouched v82 source validated:", length, "bytes")
+          PY
+      - name: Install Blender and preview utilities
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-pil python3-numpy libegl1
+          /usr/bin/blender --background --factory-startup --python-expr "import bpy; print('BLENDER_VERSION=' + bpy.app.version_string)"
+      - name: Build v105 Soft Layered candidate
+        env:
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          mkdir -p out
+          command -v blender
+          /usr/bin/blender --background --factory-startup --python-exit-code 1 --python tools/3d/refine_back_hair_v105.py -- --glb assets/source/joko-chan-v82.glb --out-dir out 2>&1 | tee out/v105-soft-layered-build.log
+          test -s out/joko-chan-v105-soft-swept-hair-candidate.blend
+          test -s out/joko-chan-v105-soft-swept-hair-report.json
+      - name: Create before and after five-angle contact sheets
+        run: |
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import json, os
+          out="out"
+          report=json.load(open(os.path.join(out,"joko-chan-v105-soft-swept-hair-report.json"),encoding="utf-8"))
+          labels=["front","oblique_left","oblique_right","side","back"]
+          for stage,key in (("before","before_previews"),("after","after_previews")):
+              thumbs=[]
+              for label in labels:
+                  p=report[key][label]
+                  im=Image.open(p).convert("RGB")
+                  im.thumbnail((480,480))
+                  tile=Image.new("RGB",(500,520),(24,20,42))
+                  tile.paste(im,((500-im.width)//2,8))
+                  ImageDraw.Draw(tile).text((12,492),label,fill=(235,232,255))
+                  thumbs.append(tile)
+              sheet=Image.new("RGB",(1500,1040),(16,14,29))
+              positions=[(0,0),(500,0),(1000,0),(250,520),(750,520)]
+              for im,pos in zip(thumbs,positions): sheet.paste(im,pos)
+              sheet.save(os.path.join(out,"joko-chan-v105-soft-layered-"+stage+"-contact-sheet.png"))
+          print("v105 before/after contact sheets created")
+          PY
+      - name: Validate scalp attachment and source preservation
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          out=Path("out")
+          r=json.load(open(out/"joko-chan-v105-soft-swept-hair-report.json",encoding="utf-8"))
+          assert r["status"] == "style_a_soft_layered_candidate_rendered"
+          assert r["selected_hair_style"] == "A - Soft Layered"
+          assert r["source_glb_overwritten"] is False
+          assert r["source_sha256_before"] == r["source_sha256_after"]
+          assert r["original_mesh_count"] == 408
+          assert r["created_mesh_count"] == 36
+          assert r["created_curtain_count"] == 1
+          assert r["created_side_cascade_count"] == 18
+          assert r["created_back_strand_count"] == 11
+          assert r["created_twin_tail_lock_count"] == 6
+          assert r["max_twin_tail_root_projection_distance"] <= 0.18
+          assert r["face_framing_lock_count"] == 4
+          assert r["all_new_roots_projected_to_scalp"] is True
+          assert r["max_side_root_projection_distance"] <= 0.18
+          assert r["max_back_root_projection_distance"] <= 0.18
+          assert r["original_mesh_topology_preserved"] is True
+          assert r["original_skin_weights_preserved"] is True
+          assert r["armature_bones_preserved"] is True
+          assert r["materials_preserved"] is True
+          assert r["actions_before"] == r["actions_after"]
+          assert r["source_geometry_modified"] is False
+          assert r["candidate_geometry_modified"] is True
+          for k in ("before_previews","after_previews"):
+              for p in r[k].values(): assert os.path.getsize(p) > 1000, p
+          for name in ("joko-chan-v105-soft-layered-before-contact-sheet.png",
+                       "joko-chan-v105-soft-layered-after-contact-sheet.png"):
+              assert (out/name).stat().st_size > 1000
+          assert (out/"joko-chan-v105-soft-swept-hair-candidate.blend").stat().st_size > 100000
+          assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
+          print("V105 SOFT LAYERED HAIR QA PASS")
+          print("created hair meshes:",r["created_mesh_count"])
+          print("side locks:",r["created_side_cascade_count"],"rear locks:",r["created_back_strand_count"])
+          print("maximum scalp root projection:",max(r["max_side_root_projection_distance"],r["max_back_root_projection_distance"]))
+          print("source GLB hash unchanged:",r["source_sha256_before"] == r["source_sha256_after"])
+          print("animation actions preserved:",len(r["actions_after"]))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: joko-chan-v105-soft-layered-before-after
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
