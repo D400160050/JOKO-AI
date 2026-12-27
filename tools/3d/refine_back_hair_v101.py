@@ -380,7 +380,8 @@ def main():
     scalp = bpy.data.objects.get(SCALP_NAME)
     if scalp is None or scalp.type != "MESH":
         raise RuntimeError("Scalp attachment surface not found: " + SCALP_NAME)
-    tree = make_scalp_bvh(scalp)\n    layout = scalp_layout(scalp)
+    tree = make_scalp_bvh(scalp)
+    layout = scalp_layout(scalp)
 
     actions_before = sorted(x.name for x in bpy.data.actions)
     bones_before = tuple(sorted((b.name, b.parent.name if b.parent else None) for b in armature.data.bones))
