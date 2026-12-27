@@ -267,7 +267,7 @@ def make_scalp_conformal_crown_cap(scene, armature, tree, material, layout):
     groups={g.name:g for g in obj.vertex_groups}
     base=groups[base_name]
     all_indices=list(range(len(obj.data.vertices)))
-    for g in obj.vertex_groups:
+    for g in list(obj.vertex_groups):
         if g.name!=base_name:
             obj.vertex_groups.remove(g)
     base.add(all_indices,1.0,"REPLACE")
