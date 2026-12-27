@@ -79,11 +79,11 @@ jobs:
           assert r["source_sha256_before"] == r["source_sha256_after"]
           assert r["original_mesh_count"] == 408
           assert r["created_mesh_count"] == 162
-assert r["created_primary_back_clump_count"] == 5
-assert len(r["primary_back_clump_names"]) == 5
-assert all(name.startswith("V125_Rear_Primary_Clump_") for name in r["primary_back_clump_names"])
-assert r["primary_back_clump_half_width"] == 0.028
-assert r["max_primary_back_clump_root_projection_distance"] <= 0.18
+          assert r["created_primary_back_clump_count"] == 5
+          assert len(r["primary_back_clump_names"]) == 5
+          assert all(name.startswith("V125_Rear_Primary_Clump_") for name in r["primary_back_clump_names"])
+          assert r["primary_back_clump_half_width"] == 0.028
+          assert r["max_primary_back_clump_root_projection_distance"] <= 0.18
           assert r["created_side_scalp_shell_count"] == 2
           assert r["max_side_shell_projection_distance"] <= 0.30
           assert r["created_crown_cap_count"] == 1
