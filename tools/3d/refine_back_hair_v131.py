@@ -981,3 +981,5 @@ if __name__ == "__main__":
 # Trigger v131 candidate build after correcting workflow branch filters.
 
 # v131 build trigger: 120 independently modelled rear locks, narrow side/crown strands, no broad clump panels.
+
+# v131 trigger: individually modelled hair strands over scalp-fitted shells without copied side mantle sheets.
