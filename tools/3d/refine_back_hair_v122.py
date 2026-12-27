@@ -887,7 +887,7 @@ def main():
         "crown_flow_style": "thirteen thin individual strands sweeping rearward over the crown, with alternating phases and tapered tips",
         "side_gap_style": "eighteen narrow scalp-projected locks per side, with subtle center ridges and staggered wave phases to retain scalp coverage without a broad striped-panel appearance",
         "inner_side_blend_style": "eight fine narrow projected blend ribbons per side, sitting close to the base layer to merge the scalp shell into the outer side curtain",
-        "long_side_lock_style": "thirteen slim tapered side locks per side with varied non-parallel S-curves, narrow cross-sections and restrained raised ridges, backed by scalp coverage"
+        "long_side_lock_style": "thirteen slim tapered side locks per side with varied non-parallel S-curves, narrow cross-sections and restrained raised ridges, backed by scalp coverage",
         "twin_tail_style": "three tapered layered locks per side, rooted at the scalp and sweeping outward before curling gently down and inward",
         "selected_hair_style": "A - Soft Layered",
         "scalp_mesh_used": SCALP_NAME,
