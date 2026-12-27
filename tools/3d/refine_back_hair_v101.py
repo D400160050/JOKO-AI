@@ -1,6 +1,6 @@
 """Create a v101 scalp-attached flowing-hair candidate from untouched v82.
 
-Key fix: every new cascade root is projected onto the actual Hair_Scalp_Swept_Open_Crown
+Key fix: every new cascade root is projected onto the actual Face
 surface in Blender world space. Root rows are also surface-conformed, so the hair starts
 at the head instead of floating beside it. Broad legacy plates are hidden only in this
 review candidate; original meshes, weights, rig, animations, and source GLB remain intact.
@@ -15,7 +15,7 @@ import bmesh
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-SCALP_NAME = "Hair_Scalp_Swept_Open_Crown"
+SCALP_NAME = "Face"
 UNDERCOAT_NAME = "Back_Hair_Occipital_Undercoat_Sculpted"
 HIDE_PREFIXES = (
     "Back_Hair_Sculpted_Lock_",
@@ -82,6 +82,36 @@ def project_to_scalp(tree, query):
     co, normal, face_index, distance = hit
     n = normal.normalized() if normal.length > 1e-8 else Vector((0.0, 1.0, 0.0))
     return co.copy(), n.copy(), float(distance)
+
+def scalp_layout(scalp):
+    corners = [scalp.matrix_world @ Vector(c) for c in scalp.bound_box]
+    lo = [min(p[i] for p in corners) for i in range(3)]
+    hi = [max(p[i] for p in corners) for i in range(3)]
+    extent = [hi[i] - lo[i] for i in range(3)]
+    h_axis = 2 if extent[2] >= max(extent) - 0.08 else max(range(3), key=lambda i: extent[i])
+    remaining = [i for i in range(3) if i != h_axis]
+    l_axis = 0 if 0 in remaining else remaining[0]
+    d_axis = next(i for i in remaining if i != l_axis)
+    center = Vector([(lo[i] + hi[i]) * 0.5 for i in range(3)])
+    nose = bpy.data.objects.get("Face_Nose_Highlight")
+    front_sign = 1.0
+    if nose is not None:
+        nose_center = nose.matrix_world @ Vector((0.0, 0.0, 0.0))
+        delta = nose_center[d_axis] - center[d_axis]
+        if abs(delta) > 1e-5:
+            front_sign = 1.0 if delta > 0 else -1.0
+    up = Vector((0.0, 0.0, 0.0))
+    up[h_axis] = 1.0
+    return {"lo":lo,"hi":hi,"extent":extent,"center":center,"height_axis":h_axis,
+            "lateral_axis":l_axis,"depth_axis":d_axis,"rear_sign":-front_sign,"up":up,
+            "head_height":extent[h_axis],"head_width":extent[l_axis],"head_depth":extent[d_axis]}
+
+def offset_from(anchor, layout, lateral=0.0, rear=0.0, down=0.0):
+    p=anchor.copy()
+    p[layout["lateral_axis"]] += lateral
+    p[layout["depth_axis"]] += layout["rear_sign"]*rear
+    p[layout["height_axis"]] -= down
+    return p
 
 def catmull_rom(points, t):
     n = len(points) - 1
@@ -163,122 +193,100 @@ def make_surface(name, scene, armature, tree, rows, cols, point_fn,
         poly.use_smooth = True
     return obj, projected
 
-def make_rear_curtain(scene, armature, tree, material):
-    # Sample a full row of roots across the actual rear scalp surface.
-    root_samples = []
-    for j in range(25):
-        u = -1.0 + 2.0 * j / 24
-        query = Vector((u * 0.30, 0.22, 1.82))
-        co, normal, dist = project_to_scalp(tree, query)
-        root_samples.append((co + normal * 0.004, normal, dist))
+def make_rear_curtain(scene, armature, tree, material, layout):
+    samples=[]
+    half=layout["head_width"]*0.36
+    h=layout["hi"][layout["height_axis"]]-layout["head_height"]*0.055
+    d=layout["center"][layout["depth_axis"]]+layout["rear_sign"]*layout["head_depth"]*0.34
+    for j in range(33):
+        u=-1.0+2.0*j/32
+        q=layout["center"].copy()
+        q[layout["lateral_axis"]]+=u*half
+        q[layout["height_axis"]]=h
+        q[layout["depth_axis"]]=d
+        co,norm,dist=project_to_scalp(tree,q)
+        samples.append(co+norm*0.006)
+    def point(t,u):
+        f=(u+1.0)*0.5*32
+        idx=min(int(f),31)
+        root=samples[idx].lerp(samples[idx+1],f-idx)
+        p=root.copy()
+        p[layout["height_axis"]]-=1.18*t
+        p[layout["depth_axis"]]+=layout["rear_sign"]*(0.025*t+0.035*math.sin(math.pi*t))
+        p[layout["lateral_axis"]]+=0.012*math.sin(2*math.pi*t+u*2)*t
+        return p
+    return make_surface("V101_Scalp_Attached_Rear_Curtain",scene,armature,tree,60,32,point,material,hair_bones(armature),0.018,5)[0]
 
-    def point(t, u):
-        f = (u + 1.0) * 0.5 * 24
-        idx = min(int(f), 23)
-        frac = f - idx
-        a = root_samples[idx][0]
-        b = root_samples[idx + 1][0]
-        root = a.lerp(b, frac)
-        x = root.x + 0.010 * math.sin(2.0 * math.pi * t + u * 2.2) * t
-        y = root.y + 0.40 * t + 0.012 * math.sin(math.pi * t) * (1.0 - u*u)
-        z = root.z - 0.52 * t + 0.012 * math.sin(2.0 * math.pi * t + u * 1.6) * t
-        return Vector((x, y, z))
-    return make_surface("V101_Scalp_Attached_Rear_Curtain", scene, armature, tree,
-                        60, 24, point, material, hair_bones(armature), 0.020, 4)[0]
-
-def make_side_cascades(scene, armature, tree, material, highlight):
-    made = []
-    specs = [
-        ("Inner", -0.025, 0.00, 0.075, False),
-        ("Main", 0.000, 0.24, 0.095, False),
-        ("Outer", 0.028, 0.50, 0.062, False),
-        ("Fine", 0.052, 0.76, 0.016, True),
-    ]
-    root_distances = []
-    for side in ("L", "R"):
-        sign = -1.0 if side == "L" else 1.0
-        groups = hair_bones(armature, side)
-        for label, xoff, phase, width, fine in specs:
-            root_query = Vector((sign * (0.300 + xoff), 0.11, 1.985))
-            anchor, normal, dist = project_to_scalp(tree, root_query)
+def make_side_cascades(scene, armature, tree, material, highlight, layout):
+    made=[]; root_distances=[]
+    specs=[("Inner",-0.035,0.00,0.068,False),("Main",0.000,0.22,0.092,False),
+           ("Outer",0.040,0.46,0.060,False),("Fine",0.075,0.70,0.016,True)]
+    for side in ("L","R"):
+        sign=-1.0 if side=="L" else 1.0
+        groups=hair_bones(armature,side)
+        for label,loff,phase,width,fine in specs:
+            query=layout["center"].copy()
+            query[layout["lateral_axis"]]+=sign*(layout["head_width"]*0.36+loff)
+            query[layout["height_axis"]]=layout["hi"][layout["height_axis"]]-layout["head_height"]*0.12
+            query[layout["depth_axis"]]=layout["center"][layout["depth_axis"]]+layout["rear_sign"]*layout["head_depth"]*0.10
+            anchor,normal,dist=project_to_scalp(tree,query)
             root_distances.append(dist)
-            p0 = anchor + normal * 0.003
-            p1 = p0 + Vector((sign * 0.035, 0.018, -0.045)) + normal * 0.006
-            p2 = Vector((sign * (0.405 + xoff), 0.185, 1.72))
-            p3 = Vector((sign * (0.485 + xoff), 0.285, 1.38))
-            p4 = Vector((sign * (0.445 + xoff), 0.365, 1.04))
-            p5 = Vector((sign * (0.355 + xoff), 0.335, 0.78))
-            path_points = [p0, p1, p2, p3, p4, p5]
-
-            def point(t, u, path_points=path_points, width=width, phase=phase):
-                center = catmull_rom(path_points, t)
-                ahead = catmull_rom(path_points, min(0.999, t + 0.003))
-                behind = catmull_rom(path_points, max(0.0, t - 0.003))
-                tangent = (ahead - behind).normalized()
-                width_dir = tangent.cross(Vector((0.0, 1.0, 0.0)))
-                if width_dir.length < 1e-6:
-                    width_dir = Vector((1.0, 0.0, 0.0))
+            p0=anchor+normal*0.006
+            path=[p0,
+                  offset_from(p0,layout,sign*0.035,0.018,0.065),
+                  offset_from(p0,layout,sign*(0.075+loff),0.055,0.30),
+                  offset_from(p0,layout,sign*(0.145+loff),0.105,0.61),
+                  offset_from(p0,layout,sign*(0.115+loff),0.145,0.91),
+                  offset_from(p0,layout,sign*(0.055+loff),0.13,1.14)]
+            def point(t,u,path=path,width=width,phase=phase,layout=layout):
+                center=catmull_rom(path,t)
+                tangent=(catmull_rom(path,min(0.999,t+0.003))-catmull_rom(path,max(0.0,t-0.003))).normalized()
+                width_dir=tangent.cross(layout["up"])
+                if width_dir.length<1e-6: width_dir=Vector((1,0,0))
                 width_dir.normalize()
-                taper_in = 0.20 + 0.80 * smoothstep(0.0, 0.16, t)
-                taper_out = 1.0 - 0.94 * smoothstep(0.82, 1.0, t)
-                local_width = width * taper_in * taper_out
-                p = center + width_dir * (u * local_width)
-                p.y += 0.008 * (1.0 - u*u) + 0.004 * math.sin(math.pi * t + phase)
-                p.z += 0.005 * math.sin(math.pi * u) * math.sin(math.pi * t)
+                taper=(0.24+0.76*smoothstep(0.0,0.16,t))*(1.0-0.94*smoothstep(0.82,1.0,t))
+                p=center+width_dir*(u*width*taper)
+                p[layout["depth_axis"]]+=layout["rear_sign"]*0.008*(1-u*u)
+                p[layout["lateral_axis"]]+=0.003*math.sin(math.pi*t+phase)
                 return p
-
-            obj, projected = make_surface(
-                "V101_AttachedSide_%s_%s" % (side, label), scene, armature, tree,
-                56, 6, point, highlight if fine else material, groups,
-                0.010 if fine else 0.020, 4
-            )
+            obj,projected=make_surface("V101_AttachedSide_%s_%s"%(side,label),scene,armature,tree,56,6,point,highlight if fine else material,groups,0.009 if fine else 0.018,5)
             made.append(obj)
-    return made, root_distances
+    return made,root_distances
 
-def make_back_strands(scene, armature, tree, material, highlight):
-    made = []
-    specs = [
-        ("Far_L", -0.255, 0.12, 0.030, False),
-        ("Mid_L", -0.170, 0.44, 0.038, False),
-        ("Inner_L", -0.085, 0.78, 0.029, False),
-        ("Center", 0.000, 1.12, 0.026, False),
-        ("Inner_R", 0.085, 1.48, 0.029, False),
-        ("Mid_R", 0.170, 1.84, 0.038, False),
-        ("Far_R", 0.255, 2.18, 0.018, True),
-    ]
-    groups = hair_bones(armature)
-    distances = []
-    for label, xoff, phase, width, fine in specs:
-        anchor, normal, dist = project_to_scalp(tree, Vector((xoff, 0.205, 1.80)))
-        distances.append(dist)
-        p0 = anchor + normal * 0.004
-        p1 = p0 + Vector((xoff * 0.05, 0.025, -0.045)) + normal * 0.004
-        p2 = Vector((xoff * 1.05, 0.325, 1.54))
-        p3 = Vector((xoff * 0.98, 0.395, 1.23))
-        p4 = Vector((xoff * 0.84, 0.455, 0.91))
-        path_points = [p0, p1, p2, p3, p4]
-
-        def point(t, u, path_points=path_points, width=width, phase=phase):
-            center = catmull_rom(path_points, t)
-            tangent = (catmull_rom(path_points, min(0.999, t+0.003)) -
-                       catmull_rom(path_points, max(0.0, t-0.003))).normalized()
-            width_dir = tangent.cross(Vector((0.0, 1.0, 0.0)))
-            if width_dir.length < 1e-6:
-                width_dir = Vector((1.0, 0.0, 0.0))
+def make_back_strands(scene, armature, tree, material, highlight, layout):
+    made=[]; root_distances=[]
+    specs=[("Far_L",-0.29,0.12,0.028,False),("Mid_L",-0.20,0.42,0.034,False),
+           ("Inner_L",-0.10,0.74,0.027,False),("Center",0.00,1.08,0.024,False),
+           ("Inner_R",0.10,1.42,0.027,False),("Mid_R",0.20,1.76,0.034,False),
+           ("Far_R",0.29,2.10,0.018,True)]
+    groups=hair_bones(armature)
+    for label,rel_x,phase,width,fine in specs:
+        query=layout["center"].copy()
+        query[layout["lateral_axis"]]+=rel_x*layout["head_width"]
+        query[layout["height_axis"]]=layout["hi"][layout["height_axis"]]-layout["head_height"]*0.08
+        query[layout["depth_axis"]]=layout["center"][layout["depth_axis"]]+layout["rear_sign"]*layout["head_depth"]*0.42
+        anchor,normal,dist=project_to_scalp(tree,query)
+        root_distances.append(dist)
+        p0=anchor+normal*0.006
+        path=[p0,
+              offset_from(p0,layout,rel_x*0.08,0.025,0.06),
+              offset_from(p0,layout,rel_x*0.12,0.060,0.32),
+              offset_from(p0,layout,rel_x*0.10,0.095,0.68),
+              offset_from(p0,layout,rel_x*0.06,0.11,1.13)]
+        def point(t,u,path=path,width=width,phase=phase,layout=layout):
+            center=catmull_rom(path,t)
+            tangent=(catmull_rom(path,min(0.999,t+0.003))-catmull_rom(path,max(0.0,t-0.003))).normalized()
+            width_dir=tangent.cross(layout["up"])
+            if width_dir.length<1e-6: width_dir=Vector((1,0,0))
             width_dir.normalize()
-            taper = (0.65 + 0.35 * smoothstep(0.0, 0.15, t))
-            taper *= 1.0 - 0.94 * smoothstep(0.82, 1.0, t)
-            p = center + width_dir * (u * width * taper)
-            p.y += 0.006 * (1.0-u*u) + 0.003 * math.sin(math.pi*t + phase)
+            taper=(0.68+0.32*smoothstep(0.0,0.15,t))*(1.0-0.94*smoothstep(0.82,1.0,t))
+            p=center+width_dir*(u*width*taper)
+            p[layout["depth_axis"]]+=layout["rear_sign"]*0.004*(1-u*u)
+            p[layout["lateral_axis"]]+=0.004*math.sin(math.pi*t+phase)
             return p
-
-        obj, projected = make_surface(
-            "V101_AttachedBack_" + label, scene, armature, tree,
-            56, 4, point, highlight if fine else material, groups,
-            0.010 if fine else 0.016, 4
-        )
+        obj,projected=make_surface("V101_AttachedBack_"+label,scene,armature,tree,56,4,point,highlight if fine else material,groups,0.009 if fine else 0.015,5)
         made.append(obj)
-    return made, distances
+    return made,root_distances
 
 def setup_review():
     scene = bpy.context.scene
@@ -372,7 +380,7 @@ def main():
     scalp = bpy.data.objects.get(SCALP_NAME)
     if scalp is None or scalp.type != "MESH":
         raise RuntimeError("Scalp attachment surface not found: " + SCALP_NAME)
-    tree = make_scalp_bvh(scalp)
+    tree = make_scalp_bvh(scalp)\n    layout = scalp_layout(scalp)
 
     actions_before = sorted(x.name for x in bpy.data.actions)
     bones_before = tuple(sorted((b.name, b.parent.name if b.parent else None) for b in armature.data.bones))
@@ -393,9 +401,9 @@ def main():
 
     material = bpy.data.materials.get("Material_10")
     highlight = bpy.data.materials.get("Material_9")
-    curtain = make_rear_curtain(scene, armature, tree, material)
-    sides, side_root_distances = make_side_cascades(scene, armature, tree, material, highlight)
-    backs, back_root_distances = make_back_strands(scene, armature, tree, material, highlight)
+    curtain = make_rear_curtain(scene, armature, tree, material, layout)
+    sides, side_root_distances = make_side_cascades(scene, armature, tree, material, highlight, layout)
+    backs, back_root_distances = make_back_strands(scene, armature, tree, material, highlight, layout)
     created = [curtain] + sides + backs
 
     # Verify original mesh topology, weights, bones, actions and materials are unchanged.
@@ -434,7 +442,7 @@ def main():
         "actions_after": actions_after,
         "materials_preserved": True,
         "all_new_roots_projected_to_scalp": True,
-        "shape_description": "all new side/back cascades start on scalp surface; first four rows conform to scalp; one joined rear curtain with layered wavy side cascades",
+        "shape_description": "roots projected dynamically onto actual Face scalp surface; first five rows conform to scalp; joined rear curtain with layered S-wave side cascades",\n        "scalp_mesh_used": SCALP_NAME,\n        "scalp_height_axis": layout["height_axis"],\n        "scalp_lateral_axis": layout["lateral_axis"],\n        "scalp_depth_axis": layout["depth_axis"],\n        "scalp_rear_sign": layout["rear_sign"],
         "source_geometry_modified": False,
         "candidate_geometry_modified": True,
         "before_previews": {k: base + "_before_" + k + ".png" for k in cameras},
