@@ -2,10 +2,10 @@ name: JOKO-CHAN v125 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v125-grouped-natural-hair
+      - review/joko-chan-v125-defined-back-clumps
     paths:
       - "tools/3d/refine_back_hair_v125.py"
-      - ".github/workflows/joko-chan-v125-grouped-natural-hair.yml"
+      - ".github/workflows/joko-chan-v125-defined-back-clumps.yml"
   workflow_dispatch:
 permissions:
   contents: read
