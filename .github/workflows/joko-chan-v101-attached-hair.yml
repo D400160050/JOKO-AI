@@ -5,7 +5,6 @@ on:
       - review/joko-chan-v100-natural-hair
     paths:
       - "tools/3d/refine_back_hair_v101.py"
-      - ".github/workflows/joko-chan-v101-attached-hair.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -120,7 +119,8 @@ jobs:
               assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
               assert r["glb_export_error"] is None
           print("V101 FLOWING HAIR QA PASS")
-          print("original meshes:",r["original_mesh_count"],"created hair meshes:",r["created_mesh_count"])\n          print("max root-to-head distance:",r["root_anchor_max_distance"])
+          print("original meshes:",r["original_mesh_count"],"created hair meshes:",r["created_mesh_count"])
+          print("max root-to-head distance:",r["root_anchor_max_distance"])
           print("BLEND retained with source actions:",len(r["actions_after"]))
           print("GLB export status:",r["glb_export_status"])
           print("source hash unchanged:",r["source_sha256_before"] == r["source_sha256_after"])
