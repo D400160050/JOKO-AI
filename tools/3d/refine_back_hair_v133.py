@@ -1007,3 +1007,5 @@ if __name__ == "__main__":
 # v133 build trigger: 240 rear scalp roots in 12 rows, 48 crown locks, dense side locks, hidden detached legacy sweeps.
 
 # v133 QA refresh: metrics and assertions synchronized to 240 individual rear strands.
+
+# v133 render trigger: expose each tapered strand above the scalp-conformal base layer.
