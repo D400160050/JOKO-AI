@@ -1,0 +1,494 @@
+"""Build v103 Soft Layered hair from untouched JOKO-CHAN v82.
+
+Uses dynamically scalp-projected roots, a continuous rear underlayer, many narrow
+overlapping side and back locks, and tapered S-curves for the selected Soft Layered
+lavender hair direction. The source GLB and all original meshes, weights, rig and
+animation actions remain unchanged; this is a review-only Blender candidate.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import bpy
+import bmesh
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+SCALP_NAME = "Face"
+UNDERCOAT_NAME = "Back_Hair_Occipital_Undercoat_Sculpted"
+HIDE_PREFIXES = (
+    "Back_Hair_Sculpted_Lock_",
+    "Back_Hair_Swept_Secondary_",
+    "Side_Hair_Mantle_",
+    "Temple_Hair_Panel_",
+)
+HIDE_NAMES = {
+    UNDERCOAT_NAME,
+    "Long_Hair_L", "Long_Hair_R",
+    "Long_Hair_Outer_L", "Long_Hair_Outer_R",
+}
+
+def parse_args():
+    import sys
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    p = argparse.ArgumentParser()
+    p.add_argument("--glb", default="assets/source/joko-chan-v82.glb")
+    p.add_argument("--out-dir", default="out")
+    return p.parse_args(argv)
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+def smoothstep(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3.0 - 2.0 * t)
+
+def weights_at(t):
+    base = 1.0 - smoothstep(0.10, 0.42, t)
+    tip = smoothstep(0.60, 0.97, t)
+    mid = max(0.0, 1.0 - base - tip)
+    total = max(base + mid + tip, 1e-8)
+    return base / total, mid / total, tip / total
+
+def hair_bones(armature, side=None):
+    names = {b.name for b in armature.data.bones}
+    if side:
+        side_names = ("Hair_%s_Base" % side, "Hair_%s_Mid" % side, "Hair_%s_Tip" % side)
+        if all(n in names for n in side_names):
+            return side_names
+    back_names = ("Back_Hair_Base", "Back_Hair_Mid", "Back_Hair_Tip")
+    if all(n in names for n in back_names):
+        return back_names
+    raise RuntimeError("Existing hair deformation bones were not found")
+
+def make_scalp_bvh(scalp):
+    bm = bmesh.new()
+    bm.from_mesh(scalp.data)
+    bm.transform(scalp.matrix_world)
+    bm.normal_update()
+    tree = BVHTree.FromBMesh(bm, epsilon=0.0)
+    bm.free()
+    return tree
+
+def project_to_scalp(tree, query):
+    hit = tree.find_nearest(Vector(query))
+    if hit is None or hit[0] is None:
+        raise RuntimeError("Could not project cascade root onto scalp")
+    co, normal, face_index, distance = hit
+    n = normal.normalized() if normal.length > 1e-8 else Vector((0.0, 1.0, 0.0))
+    return co.copy(), n.copy(), float(distance)
+
+def scalp_layout(scalp):
+    corners = [scalp.matrix_world @ Vector(c) for c in scalp.bound_box]
+    lo = [min(p[i] for p in corners) for i in range(3)]
+    hi = [max(p[i] for p in corners) for i in range(3)]
+    extent = [hi[i] - lo[i] for i in range(3)]
+    h_axis = 2 if extent[2] >= max(extent) - 0.08 else max(range(3), key=lambda i: extent[i])
+    remaining = [i for i in range(3) if i != h_axis]
+    l_axis = 0 if 0 in remaining else remaining[0]
+    d_axis = next(i for i in remaining if i != l_axis)
+    center = Vector([(lo[i] + hi[i]) * 0.5 for i in range(3)])
+    nose = bpy.data.objects.get("Face_Nose_Highlight")
+    front_sign = 1.0
+    if nose is not None and nose.type == "MESH" and len(nose.data.vertices):
+        # Use the actual nose mesh vertices, not the object's origin (which can
+        # sit at the character origin and reverse front/back inference).
+        nose_world = [nose.matrix_world @ v.co for v in nose.data.vertices]
+        nose_center = sum(nose_world, Vector((0.0, 0.0, 0.0))) / len(nose_world)
+        delta = nose_center[d_axis] - center[d_axis]
+        if abs(delta) > 1e-5:
+            front_sign = 1.0 if delta > 0 else -1.0
+    up = Vector((0.0, 0.0, 0.0))
+    up[h_axis] = 1.0
+    return {"lo":lo,"hi":hi,"extent":extent,"center":center,"height_axis":h_axis,
+            "lateral_axis":l_axis,"depth_axis":d_axis,"rear_sign":-front_sign,"up":up,
+            "head_height":extent[h_axis],"head_width":extent[l_axis],"head_depth":extent[d_axis]}
+
+def offset_from(anchor, layout, lateral=0.0, rear=0.0, down=0.0):
+    p=anchor.copy()
+    p[layout["lateral_axis"]] += lateral
+    p[layout["depth_axis"]] += layout["rear_sign"]*rear
+    p[layout["height_axis"]] -= down
+    return p
+
+def catmull_rom(points, t):
+    n = len(points) - 1
+    s = max(0.0, min(0.999999, t)) * n
+    i = min(int(s), n - 1)
+    u = s - i
+    p0 = points[max(i - 1, 0)]
+    p1 = points[i]
+    p2 = points[i + 1]
+    p3 = points[min(i + 2, n)]
+    return 0.5 * (
+        (2.0 * p1) +
+        (-p0 + p2) * u +
+        (2.0*p0 - 5.0*p1 + 4.0*p2 - p3) * (u*u) +
+        (-p0 + 3.0*p1 - 3.0*p2 + p3) * (u*u*u)
+    )
+
+def make_surface(name, scene, armature, tree, rows, cols, point_fn,
+                 material, groups, thickness, conform_root_rows=3):
+    verts, faces, wts = [], [], []
+    arm_inv = armature.matrix_world.inverted()
+    projected = []
+    for i in range(rows + 1):
+        t = i / rows
+        row_weights = weights_at(t)
+        for j in range(cols + 1):
+            u = -1.0 + (2.0 * j / cols)
+            p = point_fn(t, u)
+            if i <= conform_root_rows:
+                # The first 3 rows sit directly on (or just above) the scalp.
+                # This closes the visual seam at the root rather than relying
+                # on approximate hand-authored offsets.
+                hit = tree.find_nearest(p)
+                if hit is not None and hit[0] is not None and hit[3] < 0.18:
+                    p = hit[0] + hit[1].normalized() * 0.008
+                    projected.append(float(hit[3]))
+            verts.append(tuple(arm_inv @ p))
+            wts.append(row_weights)
+    stride = cols + 1
+    for i in range(rows):
+        for j in range(cols):
+            a = i * stride + j
+            b = a + stride
+            faces.append((a, a + 1, b + 1, b))
+
+    mesh = bpy.data.meshes.new(name + "_Mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+
+    obj = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(obj)
+    obj.matrix_world = armature.matrix_world.copy()
+    if material:
+        mesh.materials.append(material)
+
+    vgroups = [obj.vertex_groups.new(name=n) for n in groups]
+    for vi, (wb, wm, wt) in enumerate(wts):
+        if wb > 1e-6: vgroups[0].add([vi], wb, "REPLACE")
+        if wm > 1e-6: vgroups[1].add([vi], wm, "REPLACE")
+        if wt > 1e-6: vgroups[2].add([vi], wt, "REPLACE")
+
+    arm = obj.modifiers.new(name + "_Armature", "ARMATURE")
+    arm.object = armature
+    arm.use_deform_preserve_volume = True
+    solid = obj.modifiers.new(name + "_Thickness", "SOLIDIFY")
+    solid.thickness = thickness
+    solid.offset = 0.0
+    solid.use_rim = True
+    sub = obj.modifiers.new(name + "_Subdiv", "SUBSURF")
+    sub.subdivision_type = "CATMULL_CLARK"
+    sub.levels = 1
+    sub.render_levels = 1
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    return obj, projected
+
+def make_rear_curtain(scene, armature, tree, material, layout):
+    samples=[]
+    half=layout["head_width"]*0.36
+    h=layout["hi"][layout["height_axis"]]-layout["head_height"]*0.055
+    d=layout["center"][layout["depth_axis"]]+layout["rear_sign"]*layout["head_depth"]*0.34
+    for j in range(33):
+        u=-1.0+2.0*j/32
+        q=layout["center"].copy()
+        q[layout["lateral_axis"]]+=u*half
+        q[layout["height_axis"]]=h
+        q[layout["depth_axis"]]=d
+        co,norm,dist=project_to_scalp(tree,q)
+        samples.append(co+norm*0.006)
+    def point(t,u):
+        f=(u+1.0)*0.5*32
+        idx=min(int(f),31)
+        root=samples[idx].lerp(samples[idx+1],f-idx)
+        p=root.copy()
+        p[layout["height_axis"]]-=1.18*t
+        p[layout["depth_axis"]]+=layout["rear_sign"]*(0.025*t+0.035*math.sin(math.pi*t))
+        p[layout["lateral_axis"]]+=0.012*math.sin(2*math.pi*t+u*2)*t
+        return p
+    return make_surface("V103_Scalp_Attached_Rear_Curtain",scene,armature,tree,60,32,point,material,hair_bones(armature),0.018,5)[0]
+
+def make_side_cascades(scene, armature, tree, material, highlight, layout):
+    made=[]; root_distances=[]
+    specs=[
+        ("FaceFrame",-0.052,0.02,0.030,False),
+        ("Inner",-0.038,0.16,0.044,False),
+        ("Main",-0.018,0.31,0.050,False),
+        ("Mid",0.008,0.46,0.043,False),
+        ("Outer",0.034,0.63,0.036,False),
+        ("Layer",0.060,0.80,0.028,False),
+        ("FineA",0.084,0.98,0.017,True),
+        ("FineB",0.105,1.15,0.012,True),
+    ]
+    for side in ("L","R"):
+        sign=-1.0 if side=="L" else 1.0
+        groups=hair_bones(armature,side)
+        for label,loff,phase,width,fine in specs:
+            query=layout["center"].copy()
+            query[layout["lateral_axis"]]+=sign*(layout["head_width"]*0.36+loff)
+            query[layout["height_axis"]]=layout["hi"][layout["height_axis"]]-layout["head_height"]*0.12
+            query[layout["depth_axis"]]=layout["center"][layout["depth_axis"]]+layout["rear_sign"]*layout["head_depth"]*0.10
+            anchor,normal,dist=project_to_scalp(tree,query)
+            root_distances.append(dist)
+            p0=anchor+normal*0.006
+            path=[p0,
+                  offset_from(p0,layout,sign*0.020,0.006,0.065),
+                  offset_from(p0,layout,sign*(0.045+loff),0.016,0.30),
+                  offset_from(p0,layout,sign*(0.070+loff),0.026,0.61),
+                  offset_from(p0,layout,sign*(0.060+loff),0.036,0.91),
+                  offset_from(p0,layout,sign*(0.040+loff),0.040,1.14)]
+            def point(t,u,path=path,width=width,phase=phase,layout=layout):
+                center=catmull_rom(path,t)
+                tangent=(catmull_rom(path,min(0.999,t+0.003))-catmull_rom(path,max(0.0,t-0.003))).normalized()
+                width_dir=tangent.cross(layout["up"])
+                if width_dir.length<1e-6: width_dir=Vector((1,0,0))
+                width_dir.normalize()
+                taper=(0.24+0.76*smoothstep(0.0,0.16,t))*(1.0-0.94*smoothstep(0.82,1.0,t))
+                p=center+width_dir*(u*width*taper)
+                p[layout["depth_axis"]]+=layout["rear_sign"]*0.008*(1-u*u)
+                p[layout["lateral_axis"]]+=0.003*math.sin(math.pi*t+phase)
+                return p
+            obj,projected=make_surface("V103_AttachedSide_%s_%s"%(side,label),scene,armature,tree,56,6,point,highlight if fine else material,groups,0.009 if fine else 0.018,5)
+            made.append(obj)
+    return made,root_distances
+
+def make_back_strands(scene, armature, tree, material, highlight, layout):
+    made=[]; root_distances=[]
+    specs=[
+        ("Far_L",-0.315,0.12,0.017,False),
+        ("Outer_L",-0.270,0.36,0.019,False),
+        ("MidOuter_L",-0.225,0.60,0.020,False),
+        ("Mid_L",-0.180,0.84,0.018,False),
+        ("InnerMid_L",-0.135,1.08,0.016,False),
+        ("Inner_L",-0.090,1.32,0.015,False),
+        ("Center_L",-0.045,1.56,0.014,True),
+        ("Center_R",0.000,1.80,0.014,True),
+        ("Inner_R",0.045,2.04,0.015,False),
+        ("InnerMid_R",0.090,2.28,0.016,False),
+        ("Mid_R",0.135,2.52,0.018,False),
+        ("MidOuter_R",0.180,2.76,0.020,False),
+        ("Outer_R",0.225,3.00,0.019,False),
+        ("FarMid_R",0.270,3.24,0.017,False),
+        ("Far_R",0.315,3.48,0.015,True),
+    ]
+    groups=hair_bones(armature)
+    for label,rel_x,phase,width,fine in specs:
+        query=layout["center"].copy()
+        query[layout["lateral_axis"]]+=rel_x*layout["head_width"]
+        query[layout["height_axis"]]=layout["hi"][layout["height_axis"]]-layout["head_height"]*0.08
+        query[layout["depth_axis"]]=layout["center"][layout["depth_axis"]]+layout["rear_sign"]*layout["head_depth"]*0.42
+        anchor,normal,dist=project_to_scalp(tree,query)
+        root_distances.append(dist)
+        p0=anchor+normal*0.006
+        path=[p0,
+              offset_from(p0,layout,rel_x*0.08,0.025,0.06),
+              offset_from(p0,layout,rel_x*0.12,0.060,0.32),
+              offset_from(p0,layout,rel_x*0.10,0.095,0.68),
+              offset_from(p0,layout,rel_x*0.06,0.11,1.13)]
+        def point(t,u,path=path,width=width,phase=phase,layout=layout):
+            center=catmull_rom(path,t)
+            tangent=(catmull_rom(path,min(0.999,t+0.003))-catmull_rom(path,max(0.0,t-0.003))).normalized()
+            width_dir=tangent.cross(layout["up"])
+            if width_dir.length<1e-6: width_dir=Vector((1,0,0))
+            width_dir.normalize()
+            taper=(0.68+0.32*smoothstep(0.0,0.15,t))*(1.0-0.94*smoothstep(0.82,1.0,t))
+            p=center+width_dir*(u*width*taper)
+            p[layout["depth_axis"]]+=layout["rear_sign"]*0.004*(1-u*u)
+            p[layout["lateral_axis"]]+=0.004*math.sin(math.pi*t+phase)
+            return p
+        obj,projected=make_surface("V103_AttachedBack_"+label,scene,armature,tree,56,4,point,highlight if fine else material,groups,0.009 if fine else 0.015,18)
+        made.append(obj)
+    return made,root_distances
+
+def setup_review():
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in {
+        x.identifier for x in scene.render.bl_rna.properties["engine"].enum_items
+    } else "BLENDER_EEVEE"
+    scene.render.resolution_x = 1200
+    scene.render.resolution_y = 1200
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.film_transparent = False
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("JOKO_V103_AttachedHair_World")
+    scene.world.color = (0.018, 0.012, 0.04)
+    if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
+        scene.eevee.taa_render_samples = 48
+    review = bpy.data.collections.new("V103_ATTACHED_HAIR_REVIEW_ONLY")
+    scene.collection.children.link(review)
+    target = Vector((0.0, 0.0, 1.43))
+    views = [
+        ("front", Vector((0.0, -3.4, 0.08))),
+        ("oblique_left", Vector((-2.4, -2.9, 0.08))),
+        ("oblique_right", Vector((2.4, -2.9, 0.08))),
+        ("side", Vector((3.4, 0.0, 0.08))),
+        ("back", Vector((0.0, 3.4, 0.08))),
+    ]
+    cameras = {}
+    for label, direction in views:
+        data = bpy.data.cameras.new("V103_ATTACHED_HAIR_" + label.upper())
+        data.type = "ORTHO"
+        data.ortho_scale = 2.55
+        cam = bpy.data.objects.new("V103_ATTACHED_HAIR_" + label.upper(), data)
+        review.objects.link(cam)
+        cam.location = target + direction
+        cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+        cameras[label] = cam
+    for name, loc, energy, size in [
+        ("V103_Key", (1.2, -1.8, 2.8), 650, 2.0),
+        ("V103_Fill", (-1.8, -1.0, 1.7), 420, 2.2),
+        ("V103_Rim", (0.0, 1.8, 2.6), 760, 1.8),
+    ]:
+        data = bpy.data.lights.new(name, "AREA")
+        data.energy = energy
+        data.shape = "DISK"
+        data.size = size
+        light = bpy.data.objects.new(name, data)
+        review.objects.link(light)
+        light.location = loc
+        light.rotation_euler = (target - light.location).to_track_quat("-Z", "Y").to_euler()
+    return scene, cameras
+
+def render_views(scene, cameras, base, suffix):
+    outputs = {}
+    for label, cam in cameras.items():
+        scene.camera = cam
+        path = base + "_" + suffix + "_" + label + ".png"
+        scene.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        if not os.path.isfile(path) or os.path.getsize(path) < 1000:
+            raise RuntimeError("Missing render: " + path)
+        outputs[label] = os.path.basename(path)
+    return outputs
+
+def mesh_counts(meshes):
+    return {o.name: (len(o.data.vertices), len(o.data.polygons)) for o in meshes}
+
+def weight_signature(meshes):
+    rows = []
+    for obj in sorted(meshes, key=lambda o: o.name):
+        groups = {g.index: g.name for g in obj.vertex_groups}
+        rows.append((obj.name, tuple(tuple(sorted(
+            (groups[g.group], round(g.weight, 7))
+            for g in v.groups if g.group in groups
+        )) for v in obj.data.vertices)))
+    return hashlib.sha256(repr(rows).encode()).hexdigest()
+
+def main():
+    a = parse_args()
+    src = os.path.abspath(a.glb)
+    out_dir = os.path.abspath(a.out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    source_hash = sha256(src)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=src)
+    scene = bpy.context.scene
+    armatures = [o for o in scene.objects if o.type == "ARMATURE"]
+    original_meshes = [o for o in scene.objects if o.type == "MESH"]
+    if len(armatures) != 1 or len(original_meshes) != 408:
+        raise RuntimeError("Expected untouched v82 with 408 meshes and one armature")
+    armature = armatures[0]
+    scalp = bpy.data.objects.get(SCALP_NAME)
+    if scalp is None or scalp.type != "MESH":
+        raise RuntimeError("Scalp attachment surface not found: " + SCALP_NAME)
+    tree = make_scalp_bvh(scalp)
+    layout = scalp_layout(scalp)
+
+    actions_before = sorted(x.name for x in bpy.data.actions)
+    bones_before = tuple(sorted((b.name, b.parent.name if b.parent else None) for b in armature.data.bones))
+    counts_before = mesh_counts(original_meshes)
+    weights_before = weight_signature(original_meshes)
+    materials_before = sorted(m.name for m in bpy.data.materials)
+
+    scene, cameras = setup_review()
+    base = os.path.join(out_dir, "joko-chan-v103-attached-hair")
+    render_views(scene, cameras, base, "before")
+
+    hidden = []
+    for obj in original_meshes:
+        if obj.name.startswith(HIDE_PREFIXES) or obj.name in HIDE_NAMES:
+            obj.hide_render = True
+            obj.hide_set(True)
+            hidden.append(obj.name)
+
+    material = bpy.data.materials.get("Material_10")
+    highlight = bpy.data.materials.get("Material_9")
+    curtain = make_rear_curtain(scene, armature, tree, material, layout)
+    sides, side_root_distances = make_side_cascades(scene, armature, tree, material, highlight, layout)
+    backs, back_root_distances = make_back_strands(scene, armature, tree, material, highlight, layout)
+    created = [curtain] + sides + backs
+
+    # Verify original mesh topology, weights, bones, actions and materials are unchanged.
+    assert mesh_counts(original_meshes) == counts_before
+    assert weight_signature(original_meshes) == weights_before
+    assert bones_before == tuple(sorted((b.name, b.parent.name if b.parent else None) for b in armature.data.bones))
+    actions_after = sorted(x.name for x in bpy.data.actions)
+    assert actions_before == actions_after
+    assert materials_before == sorted(m.name for m in bpy.data.materials)
+
+    after = render_views(scene, cameras, base, "after")
+    blend_path = os.path.join(out_dir, "joko-chan-v103-attached-hair-candidate.blend")
+    scene.camera = cameras["side"]
+    bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+
+    report = {
+        "status": "style_a_soft_layered_candidate_rendered",
+        "source_sha256_before": source_hash,
+        "source_sha256_after": sha256(src),
+        "source_glb_overwritten": False,
+        "original_mesh_count": len(original_meshes),
+        "created_mesh_count": len(created),
+        "created_curtain_count": 1,
+        "created_side_cascade_count": len(sides),
+        "created_back_lock_count": len(backs),
+        "created_back_strand_count": len(backs),
+        "hidden_legacy_panel_count": len(hidden),
+        "hidden_legacy_panels": hidden,
+        "max_side_root_projection_distance": max(side_root_distances),
+        "max_back_root_projection_distance": max(back_root_distances),
+        "side_root_projection_distances": side_root_distances,
+        "back_root_projection_distances": back_root_distances,
+        "original_mesh_topology_preserved": True,
+        "original_skin_weights_preserved": True,
+        "armature_bones_preserved": True,
+        "actions_before": actions_before,
+        "actions_after": actions_after,
+        "materials_preserved": True,
+        "all_new_roots_projected_to_scalp": True,
+        "shape_description": "Soft Layered style: fine separated face-framing layers, eight tapered S-wave locks per side, fifteen individually named rear locks over a continuous light underlayer; all roots projected to the actual scalp surface",
+        "selected_hair_style": "A - Soft Layered",
+        "scalp_mesh_used": SCALP_NAME,
+        "scalp_height_axis": layout["height_axis"],
+        "scalp_lateral_axis": layout["lateral_axis"],
+        "scalp_depth_axis": layout["depth_axis"],
+        "scalp_rear_sign": layout["rear_sign"],
+        "source_geometry_modified": False,
+        "candidate_geometry_modified": True,
+        "before_previews": {k: base + "_before_" + k + ".png" for k in cameras},
+        "after_previews": {k: base + "_after_" + k + ".png" for k in cameras},
+        "candidate_blend": blend_path,
+        "glb_export_status": "deferred_to_preserve_animation_actions",
+        "glb_export_error": None,
+        "review_status": "review all five angles for soft layered silhouette, separated strands, root contact and clipping before runtime approval"
+    }
+    report_path = os.path.join(out_dir, "joko-chan-v103-attached-hair-report.json")
+    with open(report_path, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
+    print("V103_BLEND=" + blend_path)
+    print("V103_REPORT=" + report_path)
+
+if __name__ == "__main__":
+    main()
