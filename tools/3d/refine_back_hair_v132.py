@@ -1003,3 +1003,5 @@ if __name__ == "__main__":
 # v132 build trigger: 120 independently modelled rear locks, narrow side/crown strands, no broad clump panels.
 
 # v132 trigger: individually modelled hair strands over scalp-fitted shells without copied side mantle sheets.
+
+# v132 build trigger: 240 rear scalp roots in 12 rows, 48 crown locks, dense side locks, hidden detached legacy sweeps.
