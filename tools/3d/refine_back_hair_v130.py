@@ -978,3 +978,5 @@ if __name__ == "__main__":
 # Trigger v130 scalp-conformal side strand rebuild.
 
 # Trigger v130 candidate build after correcting workflow branch filters.
+
+# v130 build trigger: 120 independently modelled rear locks, narrow side/crown strands, no broad clump panels.
