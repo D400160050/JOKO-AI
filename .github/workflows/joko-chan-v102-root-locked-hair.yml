@@ -2,7 +2,7 @@ name: JOKO-CHAN v102 Scalp-Root-Locked Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v102-attached-roots
+      - review/joko-chan-v102-root-lock
     paths:
       - "tools/3d/refine_back_hair_v102.py"
       - ".github/workflows/joko-chan-v102-root-locked-hair.yml"
@@ -117,9 +117,9 @@ jobs:
               assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
               assert r["glb_export_error"] is None
           print("V102 ROOT-LOCKED HAIR QA PASS")
-          print("original meshes:",r["original_mesh_count"],"modified hair meshes:",r["modified_hair_mesh_count"])\n          print("moved vertices:",r["moved_vertex_count"],"max vertex shift:",r["max_vertex_shift"])
-          print("scalp mesh used:",r["scalp_mesh_used"])
-          print("max root projection distances:",r["max_side_root_projection_distance"],r["max_back_root_projection_distance"])
+          print("original meshes:",r["original_mesh_count"],"modified hair meshes:",r["modified_hair_mesh_count"])
+          print("moved vertices:",r["moved_vertex_count"],"max vertex shift:",r["max_vertex_shift"])
+          print("all original meshes visible:",r["all_original_meshes_visible"])
           print("BLEND retained with source actions:",len(r["actions_after"]))
           print("GLB export status:",r["glb_export_status"])
           print("source hash unchanged:",r["source_sha256_before"] == r["source_sha256_after"])
