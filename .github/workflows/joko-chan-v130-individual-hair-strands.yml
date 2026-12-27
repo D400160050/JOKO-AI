@@ -2,10 +2,10 @@ name: JOKO-CHAN v130 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v130-scalp-conformal-side-strands
+      - review/joko-chan-v130-individual-hair-strands
     paths:
       - "tools/3d/refine_back_hair_v130.py"
-      - ".github/workflows/joko-chan-v130-scalp-conformal-side-strands.yml"
+      - ".github/workflows/joko-chan-v130-individual-hair-strands.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -84,8 +84,8 @@ jobs:
           assert r["created_rear_scalp_cap_count"] == 1
           assert r["rear_scalp_cap_name"] == "V130_Scalp_Conformal_Rear_Cap"
           assert r["max_rear_scalp_cap_projection_distance"] <= 0.30
-          assert r["created_primary_back_clump_count"] == 5
-          assert len(r["primary_back_clump_names"]) == 5
+          assert r["created_primary_back_clump_count"] == 0
+          assert len(r["primary_back_clump_names"]) == 0
           assert all(name.startswith("V130_Rear_Primary_Clump_") for name in r["primary_back_clump_names"])
           assert r["primary_back_clump_half_width"] == 0.0
           assert r["max_primary_back_clump_root_projection_distance"] <= 0.18
