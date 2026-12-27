@@ -975,7 +975,7 @@ def main():
         "face_framing_lock_count": 4,
         "created_primary_back_clump_count": len(primary_rear_clumps),
         "primary_back_clump_names": [o.name for o in primary_rear_clumps],
-        "primary_back_clump_half_width": 0.060,
+        "primary_back_clump_half_width": 0.076,
         "max_primary_back_clump_root_projection_distance": max(primary_rear_root_distances),
         "created_back_lock_count": len(backs),
         "created_twin_tail_lock_count": len(tails),
@@ -1049,3 +1049,5 @@ if __name__ == "__main__":
 # v128 build trigger: hide the long occipital veil while keeping scalp coverage on a conformal rear cap.
 
 # v128 render trigger: maintain side undercoats and longer five-group rear hair locks.
+
+# v128 build trigger: deeper rounded rear clumps with separately visible secondary locks.
