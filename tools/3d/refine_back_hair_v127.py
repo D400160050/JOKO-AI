@@ -1047,3 +1047,5 @@ if __name__ == "__main__":
 # v127 workflow trigger marker: wider primary rear clumps above the retained hair underlayer.
 
 # v127 build trigger: hide the long occipital veil while keeping scalp coverage on a conformal rear cap.
+
+# v127 render trigger: maintain side undercoats and longer five-group rear hair locks.
