@@ -2,10 +2,10 @@ name: JOKO-CHAN v131 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v131-individual-hair-strands
+      - review/joko-chan-v131-no-broad-side-panels
     paths:
       - "tools/3d/refine_back_hair_v131.py"
-      - ".github/workflows/joko-chan-v131-individual-hair-strands.yml"
+      - ".github/workflows/joko-chan-v131-no-broad-side-panels.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -106,10 +106,6 @@ jobs:
           assert r["created_side_fill_panel_count"] == 0
           assert len(r["side_base_panel_names"]) == 0
           assert r["side_base_coverage_source"] == "scalp-conformal side shells; no broad copied side mantle panels"
-          assert set(r["side_base_panel_names"]) == {
-              "V131_EarSide_Mantle_Fill_L", "V131_EarSide_Mantle_Fill_R",
-              "V131_EarSide_Temple_Fill_L", "V131_EarSide_Temple_Fill_R",
-          }
           assert r["created_curtain_count"] == 0
           assert r["smooth_rear_curtain_removed"] is True
           assert r["rear_backing_is_secondary_layer"] is True
