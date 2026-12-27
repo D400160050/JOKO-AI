@@ -2,10 +2,10 @@ name: JOKO-CHAN v133 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v133-full-scalp-individual-strands
+      - review/joko-chan-v133-strands-above-scalp-base
     paths:
       - "tools/3d/refine_back_hair_v133.py"
-      - ".github/workflows/joko-chan-v133-full-scalp-individual-strands.yml"
+      - ".github/workflows/joko-chan-v133-strands-above-scalp-base.yml"
   workflow_dispatch:
 permissions:
   contents: read
