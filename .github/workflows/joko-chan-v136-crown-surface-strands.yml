@@ -2,10 +2,10 @@ name: JOKO-CHAN v136 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v136-full-crown-individual-strands
+      - review/joko-chan-v136-crown-surface-strands
     paths:
       - "tools/3d/refine_back_hair_v136.py"
-      - ".github/workflows/joko-chan-v136-full-crown-individual-strands.yml"
+      - ".github/workflows/joko-chan-v136-crown-surface-strands.yml"
   workflow_dispatch:
 permissions:
   contents: read
