@@ -864,7 +864,6 @@ def main():
         "source_glb_overwritten": False,
         "original_mesh_count": len(original_meshes),
         "created_mesh_count": len(created),
-        "created_individual_back_strand_count": len(backs),
         "created_curtain_count": 0,
         "smooth_rear_curtain_removed": True,
         "preserved_original_sculpted_hair_mesh_count": len(preserved_sculpted_hair_meshes),
@@ -1010,3 +1009,5 @@ if __name__ == "__main__":
 # v134 render trigger: expose each tapered strand above the scalp-conformal base layer.
 
 # Trigger v134 strand-on-shell candidate render.
+
+# v134 build trigger: denser 320 individually tapered rear hair strands in sixteen scalp-root rows.
