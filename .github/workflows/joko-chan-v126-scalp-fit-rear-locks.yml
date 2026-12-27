@@ -2,7 +2,7 @@ name: JOKO-CHAN v126 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v126-defined-back-clumps
+      - review/joko-chan-v126-scalp-fit-rear-locks
     paths:
       - "tools/3d/refine_back_hair_v126.py"
       - ".github/workflows/joko-chan-v126-defined-back-clumps.yml"
