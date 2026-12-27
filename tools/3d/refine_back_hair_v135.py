@@ -1077,3 +1077,5 @@ if __name__ == "__main__":
 # Trigger v135 strand-on-shell candidate render.
 
 # v135 build trigger: denser 320 individually tapered rear hair strands in sixteen scalp-root rows.
+
+# v135 trigger: add 112 scalp-following individual upper-crown strands.
