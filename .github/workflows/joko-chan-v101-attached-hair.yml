@@ -1,4 +1,4 @@
-name: JOKO-CHAN v101 Attached Hair Candidate
+name: JOKO-CHAN v101 Scalp-Attached Hair Candidate
 on:
   push:
     branches:
@@ -119,7 +119,9 @@ jobs:
               assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
               assert r["glb_export_error"] is None
           print("V101 ATTACHED HAIR QA PASS")
-          print("original meshes:",r["original_mesh_count"],"created hair meshes:",r["created_mesh_count"])\n          print("max root projection distances:",r["max_side_root_projection_distance"],r["max_back_root_projection_distance"])
+          print("original meshes:",r["original_mesh_count"],"created hair meshes:",r["created_mesh_count"])
+          print("scalp mesh used:",r["scalp_mesh_used"])
+          print("max root projection distances:",r["max_side_root_projection_distance"],r["max_back_root_projection_distance"])
           print("BLEND retained with source actions:",len(r["actions_after"]))
           print("GLB export status:",r["glb_export_status"])
           print("source hash unchanged:",r["source_sha256_before"] == r["source_sha256_after"])
