@@ -5,7 +5,7 @@ on:
       - review/joko-chan-v106-full-side-hair-coverage
     paths:
       - "tools/3d/refine_back_hair_v106.py"
-      - ".github/workflows/joko-chan-v106-soft-swept-layers.yml"
+      - ".github/workflows/joko-chan-v106-full-side-hair-coverage.yml"
   workflow_dispatch:
 permissions:
   contents: read
