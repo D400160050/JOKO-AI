@@ -4,7 +4,7 @@ Keeps the scalp-conformal coverage base, narrows the smooth rear backing so it n
 longer dominates the silhouette, adds a dense flowing rear lock field and a second
 inner-side lock layer to blend scalp coverage into the long side curtain. Source
 GLB, original meshes, weights, rig and animation actions remain unchanged.
-""
+"""
 import argparse
 import hashlib
 import json
