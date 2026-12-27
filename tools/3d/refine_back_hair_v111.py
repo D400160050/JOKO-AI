@@ -4,7 +4,7 @@ Replaces rigid translated duplicate panels with projected geometry that follows 
 actual scalp surface: two side shells plus one top/crown cap. Existing coverage meshes
 remain visible; individual side/back/twin-tail locks layer over the base. Source GLB,
 original meshes, weights, rig and animation actions remain unchanged.
-""
+"""
 import argparse
 import hashlib
 import json
