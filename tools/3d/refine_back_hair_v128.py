@@ -1012,7 +1012,7 @@ def main():
         "all_new_roots_projected_to_scalp": True,
         "shape_description": "Soft Layered style with scalp-conformal rear cap, four duplicated continuous side base panels, five broader rounded rear clumps with stronger volume, and thirty-three individual secondary locks flowing over the clumps; original rear undercoat stays preserved but hidden",
         "face_framing_style": "two long cheek-following locks plus two finer companion locks, sweeping forward before turning back toward the shoulders",
-        "rear_curtain_style": "five broad raised rear clumps with deep rounded ridges and narrow channels; thirty-three finer S-curve locks are layered over the clumps; the rear scalp cap and undercoat preserve scalp coverage"
+        "rear_curtain_style": "five broad raised rear clumps with deep rounded ridges and narrow channels; thirty-three finer S-curve locks are layered over the clumps; the rear scalp cap and undercoat preserve scalp coverage",
         "crown_flow_style": "thirteen thin individual strands sweeping rearward over the crown, with alternating phases and tapered tips",
         "side_gap_style": "eighteen fine scalp-projected locks per side, tucked close to the under-shell with restrained ridges and staggered wave phases for scalp coverage without detached loop shapes",
         "inner_side_blend_style": "eight fine narrow projected blend ribbons per side, sitting close to the base layer to merge the scalp shell into the outer side curtain",
@@ -1051,3 +1051,5 @@ if __name__ == "__main__":
 # v128 render trigger: maintain side undercoats and longer five-group rear hair locks.
 
 # v128 build trigger: deeper rounded rear clumps with separately visible secondary locks.
+
+# v128 syntax repair: preserve separate report fields and keep rear clumps broader than v127.
