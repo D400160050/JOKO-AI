@@ -942,3 +942,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# Rebuild trigger: preserve the existing v124 grouped-natural-hair candidate pipeline.
