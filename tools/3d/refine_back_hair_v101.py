@@ -148,8 +148,8 @@ def make_surface(name, scene, armature, tree, rows, cols, point_fn,
                 # This closes the visual seam at the root rather than relying
                 # on approximate hand-authored offsets.
                 hit = tree.find_nearest(p)
-                if hit is not None and hit[0] is not None and hit[3] < 0.10:
-                    p = hit[0] + hit[1].normalized() * 0.0035
+                if hit is not None and hit[0] is not None and hit[3] < 0.18:
+                    p = hit[0] + hit[1].normalized() * 0.008
                     projected.append(float(hit[3]))
             verts.append(tuple(arm_inv @ p))
             wts.append(row_weights)
@@ -236,11 +236,11 @@ def make_side_cascades(scene, armature, tree, material, highlight, layout):
             root_distances.append(dist)
             p0=anchor+normal*0.006
             path=[p0,
-                  offset_from(p0,layout,sign*0.035,0.018,0.065),
-                  offset_from(p0,layout,sign*(0.075+loff),0.055,0.30),
-                  offset_from(p0,layout,sign*(0.145+loff),0.105,0.61),
-                  offset_from(p0,layout,sign*(0.115+loff),0.145,0.91),
-                  offset_from(p0,layout,sign*(0.055+loff),0.13,1.14)]
+                  offset_from(p0,layout,sign*0.020,0.006,0.065),
+                  offset_from(p0,layout,sign*(0.045+loff),0.016,0.30),
+                  offset_from(p0,layout,sign*(0.070+loff),0.026,0.61),
+                  offset_from(p0,layout,sign*(0.060+loff),0.036,0.91),
+                  offset_from(p0,layout,sign*(0.040+loff),0.040,1.14)]
             def point(t,u,path=path,width=width,phase=phase,layout=layout):
                 center=catmull_rom(path,t)
                 tangent=(catmull_rom(path,min(0.999,t+0.003))-catmull_rom(path,max(0.0,t-0.003))).normalized()
@@ -287,7 +287,7 @@ def make_back_strands(scene, armature, tree, material, highlight, layout):
             p[layout["depth_axis"]]+=layout["rear_sign"]*0.004*(1-u*u)
             p[layout["lateral_axis"]]+=0.004*math.sin(math.pi*t+phase)
             return p
-        obj,projected=make_surface("V101_AttachedBack_"+label,scene,armature,tree,56,4,point,highlight if fine else material,groups,0.009 if fine else 0.015,5)
+        obj,projected=make_surface("V101_AttachedBack_"+label,scene,armature,tree,56,4,point,highlight if fine else material,groups,0.009 if fine else 0.015,18)
         made.append(obj)
     return made,root_distances
 
