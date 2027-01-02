@@ -5,7 +5,7 @@ on:
       - review/joko-chan-v141-scalp-hugging-side-strands
     paths:
       - "tools/3d/refine_back_hair_v141.py"
-      - ".github/workflows/joko-chan-v141-natural-strand-flow.yml"
+      - ".github/workflows/joko-chan-v140-natural-strand-flow.yml"
   workflow_dispatch:
 permissions:
   contents: read
