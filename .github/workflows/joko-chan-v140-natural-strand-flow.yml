@@ -2,7 +2,7 @@ name: JOKO-CHAN v148 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v148-clean-headphone-side-hair
+      - review/joko-chan-v148-headphone-strand-cleanup
     paths:
       - "tools/3d/refine_back_hair_v148.py"
       - ".github/workflows/joko-chan-v140-natural-strand-flow.yml"
