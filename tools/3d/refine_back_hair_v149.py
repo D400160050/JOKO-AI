@@ -1155,3 +1155,5 @@ if __name__ == "__main__":
 # Re-trigger v149 after correcting the hair workflow branch filter.
 
 # v149 build trigger: reduce headphone-side flyaways while retaining all individually modelled strands.
+
+# v149 trigger: rerender tighter headphone-side locks and restrained twin-tail arcs.
