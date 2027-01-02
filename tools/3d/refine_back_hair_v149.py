@@ -586,7 +586,7 @@ def make_side_transition_strands(scene, armature, tree, material, highlight, lay
                 q[layout["depth_axis"]]+=u*0.004
                 co,norm,d=project_to_scalp(tree,q)
                 n=norm.normalized() if norm.length>1e-8 else Vector((0,0,1))
-                return co+n*(0.0047+0.0007*(1.0-u*u))
+                return co+n*(0.0038+0.0005*(1.0-u*u))
             obj,projected=make_surface(
                 "V149_Side_Transition_Lock_%s_%02d"%(side,index+1),
                 scene,armature,tree,64,5,point,highlight if index==1 else material,
@@ -1157,3 +1157,5 @@ if __name__ == "__main__":
 # v149 build trigger: reduce headphone-side flyaways while retaining all individually modelled strands.
 
 # v149 trigger: rerender tighter headphone-side locks and restrained twin-tail arcs.
+
+# Align transition-lock surface offset with the v149 headphone-side projection metric.
