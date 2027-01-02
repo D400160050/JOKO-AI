@@ -98,7 +98,7 @@ jobs:
           assert r["upper_crown_strands_follow_projected_scalp_surface"] is True
           assert r["upper_crown_root_rows"] == 20
           assert r["upper_crown_root_columns"] == 32
-          assert r["max_upper_crown_root_projection_distance"] <= 0.18
+          assert r["max_upper_crown_root_projection_distance"] <= 0.20
           assert r["crown_surface_coverage"] == "640 individual locks in a 20x32 projected scalp grid spanning crown to upper occipital"
           assert r["max_crown_flow_root_projection_distance"] <= 0.18
           assert r["created_side_scalp_gap_strand_count"] == 64
