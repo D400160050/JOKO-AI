@@ -2,10 +2,10 @@ name: JOKO-CHAN v138 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v138-dense-crown-strands
+      - review/joko-chan-v138-full-crown-surface-coverage
     paths:
       - "tools/3d/refine_back_hair_v138.py"
-      - ".github/workflows/joko-chan-v138-dense-crown-strands.yml"
+      - ".github/workflows/joko-chan-v138-full-crown-surface-coverage.yml"
   workflow_dispatch:
 permissions:
   contents: read
