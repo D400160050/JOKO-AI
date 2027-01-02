@@ -1148,3 +1148,5 @@ if __name__ == "__main__":
 # v147 final trigger: build with the fully version-aligned workflow paths and QA checks.
 
 # v147 build trigger: tighter individual locks around headphone edges and temple transitions.
+
+# Re-trigger v147 after correcting the hair workflow branch filter.
