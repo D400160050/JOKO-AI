@@ -199,3 +199,5 @@ jobs:
           path: out/*
           if-no-files-found: error
           retention-days: 30
+
+# v138 workflow trigger refresh for the full crown individual-strand candidate.
