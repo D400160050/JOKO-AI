@@ -1142,3 +1142,5 @@ if __name__ == "__main__":
 # v146 build trigger: shallow ear-side accent arcs, integrated close to scalp.
 
 # v146 trigger: scalp-hugging side cascades and restrained headphone-side strand arcs.
+
+# v146 build trigger: tighter headphone-side strand paths and closer twin-tail arcs.
