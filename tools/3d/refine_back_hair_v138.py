@@ -963,6 +963,7 @@ def main():
         "upper_crown_strands_follow_projected_scalp_surface": True,
         "upper_crown_root_rows": 20,
         "upper_crown_root_columns": 32,
+        "crown_surface_coverage": "640 individual locks in a 20x32 projected scalp grid spanning crown to upper occipital",
         "max_upper_crown_root_projection_distance": max(upper_crown_root_distances),
         "created_side_scalp_gap_strand_count": len(side_gap_strands),
         "max_side_scalp_gap_root_projection_distance": max(side_gap_root_distances),
@@ -1098,3 +1099,5 @@ if __name__ == "__main__":
 # v138 render trigger: dense 16x28 crown grid, 448 independent crown strands.
 
 # Re-run v138 after correcting branch path filters; dense crown QA expects 16x28 = 448 locks.
+
+# v138 build trigger: 640 individual crown locks cover the top and posterior skull surface.
