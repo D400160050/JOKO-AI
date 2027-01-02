@@ -1124,3 +1124,5 @@ if __name__ == "__main__":
 # v142 build trigger: natural S-curve rear strands and side locks tucked close to scalp.
 
 # v142 trigger: reduced side-lock excursion and scalp offset around headphones.
+
+# v142 build trigger: tighten side scalp-gap, blend, transition and cascade strands without changing strand counts.
