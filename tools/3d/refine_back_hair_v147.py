@@ -1146,3 +1146,5 @@ if __name__ == "__main__":
 # v147 build trigger: tighter headphone-side strand paths and closer twin-tail arcs.
 
 # v147 final trigger: build with the fully version-aligned workflow paths and QA checks.
+
+# v147 build trigger: tighter individual locks around headphone edges and temple transitions.
