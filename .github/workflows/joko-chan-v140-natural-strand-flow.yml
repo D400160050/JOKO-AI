@@ -2,7 +2,7 @@ name: JOKO-CHAN v143 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v143-tight-side-strands
+      - review/joko-chan-v143-integrated-side-locks
     paths:
       - "tools/3d/refine_back_hair_v143.py"
       - ".github/workflows/joko-chan-v140-natural-strand-flow.yml"
