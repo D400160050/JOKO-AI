@@ -1150,3 +1150,5 @@ if __name__ == "__main__":
 # v148 build trigger: tighter individual locks around headphone edges and temple transitions.
 
 # Re-trigger v148 after correcting the hair workflow branch filter.
+
+# v148 build trigger: reduce headphone-side flyaways while retaining all individually modelled strands.
