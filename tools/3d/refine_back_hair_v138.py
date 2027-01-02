@@ -1101,3 +1101,5 @@ if __name__ == "__main__":
 # Re-run v138 after correcting branch path filters; dense crown QA expects 16x28 = 448 locks.
 
 # v138 build trigger: 640 individual crown locks cover the top and posterior skull surface.
+
+# v138 rebuild trigger: verify full crown-to-upper-occipital 20x32 individual strand coverage.
