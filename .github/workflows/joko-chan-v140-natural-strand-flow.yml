@@ -2,7 +2,7 @@ name: JOKO-CHAN v147 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v147-headphone-hugging-strands
+      - review/joko-chan-v147-clean-headphone-side-hair
     paths:
       - "tools/3d/refine_back_hair_v147.py"
       - ".github/workflows/joko-chan-v140-natural-strand-flow.yml"
