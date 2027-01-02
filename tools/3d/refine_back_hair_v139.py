@@ -1119,3 +1119,5 @@ if __name__ == "__main__":
 # v139 build trigger: cache crown surface frames per row without altering 640 independent strands.
 
 # Re-trigger v139 after correcting workflow branch/path filters.
+
+# v139 QA rerun trigger: crown projected-root tolerance is 0.20 and measured maximum is 0.1897.
