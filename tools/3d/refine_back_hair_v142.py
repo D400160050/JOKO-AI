@@ -1126,3 +1126,5 @@ if __name__ == "__main__":
 # v142 trigger: reduced side-lock excursion and scalp offset around headphones.
 
 # v142 build trigger: tighten side scalp-gap, blend, transition and cascade strands without changing strand counts.
+
+# v142 rerun trigger after correcting the dedicated workflow branch filter.
