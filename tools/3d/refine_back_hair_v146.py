@@ -1144,3 +1144,5 @@ if __name__ == "__main__":
 # v146 trigger: scalp-hugging side cascades and restrained headphone-side strand arcs.
 
 # v146 build trigger: tighter headphone-side strand paths and closer twin-tail arcs.
+
+# v146 final trigger: build with the fully version-aligned workflow paths and QA checks.
