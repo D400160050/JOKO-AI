@@ -1,4 +1,4 @@
-name: JOKO-CHAN v145 Soft Layered Hair Candidate
+name: JOKO-CHAN v146 Soft Layered Hair Candidate
 on:
   push:
     branches:
@@ -32,23 +32,23 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y blender python3-pil python3-numpy libegl1
           /usr/bin/blender --background --factory-startup --python-expr "import bpy; print('BLENDER_VERSION=' + bpy.app.version_string)"
-      - name: Build v145 Soft Layered candidate
+      - name: Build v146 Soft Layered candidate
         env:
           EGL_PLATFORM: surfaceless
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           mkdir -p out
           command -v blender
-          /usr/bin/blender --background --factory-startup --python-exit-code 1 --python tools/3d/refine_back_hair_v146.py -- --glb assets/source/joko-chan-v82.glb --out-dir out 2>&1 | tee out/v145-soft-layered-build.log
-          test -s out/joko-chan-v145-visible-side-hair-candidate.blend
-          test -s out/joko-chan-v145-visible-side-hair-report.json
+          /usr/bin/blender --background --factory-startup --python-exit-code 1 --python tools/3d/refine_back_hair_v146.py -- --glb assets/source/joko-chan-v82.glb --out-dir out 2>&1 | tee out/v146-soft-layered-build.log
+          test -s out/joko-chan-v146-visible-side-hair-candidate.blend
+          test -s out/joko-chan-v146-visible-side-hair-report.json
       - name: Create before and after five-angle contact sheets
         run: |
           python3 - <<'PY'
           from PIL import Image, ImageDraw
           import json, os
           out="out"
-          report=json.load(open(os.path.join(out,"joko-chan-v145-visible-side-hair-report.json"),encoding="utf-8"))
+          report=json.load(open(os.path.join(out,"joko-chan-v146-visible-side-hair-report.json"),encoding="utf-8"))
           labels=["front","oblique_left","oblique_right","side","back"]
           for stage,key in (("before","before_previews"),("after","after_previews")):
               thumbs=[]
@@ -63,8 +63,8 @@ jobs:
               sheet=Image.new("RGB",(1500,1040),(16,14,29))
               positions=[(0,0),(500,0),(1000,0),(250,520),(750,520)]
               for im,pos in zip(thumbs,positions): sheet.paste(im,pos)
-              sheet.save(os.path.join(out,"joko-chan-v145-soft-layered-"+stage+"-contact-sheet.png"))
-          print("v145 before/after contact sheets created")
+              sheet.save(os.path.join(out,"joko-chan-v146-soft-layered-"+stage+"-contact-sheet.png"))
+          print("v146 before/after contact sheets created")
           PY
       - name: Validate scalp attachment and source preservation
         run: |
@@ -72,7 +72,7 @@ jobs:
           import json, os
           from pathlib import Path
           out=Path("out")
-          r=json.load(open(out/"joko-chan-v145-visible-side-hair-report.json",encoding="utf-8"))
+          r=json.load(open(out/"joko-chan-v146-visible-side-hair-report.json",encoding="utf-8"))
           assert r["status"] == "style_a_soft_layered_candidate_rendered"
           assert r["selected_hair_style"] == "A - Soft Layered"
           assert r["source_glb_overwritten"] is False
@@ -82,11 +82,11 @@ jobs:
           assert r["undercoat_retained_in_file"] is True
           assert r["undercoat_hidden_from_render"] is True
           assert r["created_rear_scalp_cap_count"] == 1
-          assert r["rear_scalp_cap_name"] == "V145_Scalp_Conformal_Rear_Cap"
+          assert r["rear_scalp_cap_name"] == "V146_Scalp_Conformal_Rear_Cap"
           assert r["max_rear_scalp_cap_projection_distance"] <= 0.30
           assert r["created_primary_back_clump_count"] == 0
           assert len(r["primary_back_clump_names"]) == 0
-          assert all(name.startswith("V145_Rear_Primary_Clump_") for name in r["primary_back_clump_names"])
+          assert all(name.startswith("V146_Rear_Primary_Clump_") for name in r["primary_back_clump_names"])
           assert r["primary_back_clump_half_width"] == 0.0
           assert r["max_primary_back_clump_root_projection_distance"] <= 0.18
           assert r["created_side_scalp_shell_count"] == 2
@@ -180,12 +180,12 @@ jobs:
           assert r["candidate_geometry_modified"] is True
           for k in ("before_previews","after_previews"):
               for p in r[k].values(): assert os.path.getsize(p) > 1000, p
-          for name in ("joko-chan-v145-soft-layered-before-contact-sheet.png",
-                       "joko-chan-v145-soft-layered-after-contact-sheet.png"):
+          for name in ("joko-chan-v146-soft-layered-before-contact-sheet.png",
+                       "joko-chan-v146-soft-layered-after-contact-sheet.png"):
               assert (out/name).stat().st_size > 1000
-          assert (out/"joko-chan-v145-visible-side-hair-candidate.blend").stat().st_size > 100000
+          assert (out/"joko-chan-v146-visible-side-hair-candidate.blend").stat().st_size > 100000
           assert r["glb_export_status"] == "deferred_to_preserve_animation_actions"
-          print("V145 SOFT LAYERED HAIR QA PASS")
+          print("V146 SOFT LAYERED HAIR QA PASS")
           print("created hair meshes:",r["created_mesh_count"])
           print("individual rear hair strands:",r["created_individual_back_strand_count"],"distributed rows:",r["back_strand_root_rows"])
           print("individual upper crown strands:",r["created_upper_crown_strand_count"],"grid:",r["upper_crown_root_rows"],"x",r["upper_crown_root_columns"])
@@ -202,11 +202,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: joko-chan-v145-soft-layered-before-after
+          name: joko-chan-v146-soft-layered-before-after
           path: out/*
           if-no-files-found: error
           retention-days: 30
 
-# v145 workflow trigger refresh for the full crown individual-strand candidate.
+# v146 workflow trigger refresh for the full crown individual-strand candidate.
 
-# v145 workflow trigger: use the dedicated tight-side-strands review branch.
+# v146 workflow trigger: use the dedicated tight-side-strands review branch.
