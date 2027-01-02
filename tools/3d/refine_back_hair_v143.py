@@ -1130,3 +1130,5 @@ if __name__ == "__main__":
 # v143 build trigger: tighten side scalp-gap, blend, transition and cascade strands without changing strand counts.
 
 # v143 rerun trigger after correcting the dedicated workflow branch filter.
+
+# v143 build trigger: shallow ear-side accent arcs, integrated close to scalp.
