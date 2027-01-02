@@ -213,3 +213,5 @@ jobs:
 # v149 workflow trigger refresh for the full crown individual-strand candidate.
 
 # v149 workflow trigger: use the dedicated tight-side-strands review branch.
+
+# v149 rerun: transition-lock projection offset is 0.0038 across all scalp-following side strands.
