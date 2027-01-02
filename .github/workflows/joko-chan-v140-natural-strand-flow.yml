@@ -2,7 +2,7 @@ name: JOKO-CHAN v145 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v145-scalp-hugging-side-strands
+      - review/joko-chan-v145-no-side-flyaways
     paths:
       - "tools/3d/refine_back_hair_v145.py"
       - ".github/workflows/joko-chan-v140-natural-strand-flow.yml"
