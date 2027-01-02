@@ -1117,3 +1117,5 @@ if __name__ == "__main__":
 # v139 build trigger: verify full crown-to-upper-occipital 20x32 individual strand coverage.
 
 # v139 build trigger: cache crown surface frames per row without altering 640 independent strands.
+
+# Re-trigger v139 after correcting workflow branch/path filters.
