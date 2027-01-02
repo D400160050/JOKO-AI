@@ -2,7 +2,7 @@ name: JOKO-CHAN v150 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v150-headphone-strand-tuck
+      - review/joko-chan-v150-side-scalp-hair-rounded-cat-ears
     paths:
       - "tools/3d/refine_back_hair_v150.py"
       - ".github/workflows/joko-chan-v140-natural-strand-flow.yml"
@@ -32,6 +32,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y blender python3-pil python3-numpy libegl1
           /usr/bin/blender --background --factory-startup --python-expr "import bpy; print('BLENDER_VERSION=' + bpy.app.version_string)"
+      - name: Python syntax check for v150 geometry script
+        run: python3 -m py_compile tools/3d/refine_back_hair_v150.py
       - name: Build v150 Soft Layered candidate
         env:
           EGL_PLATFORM: surfaceless
@@ -109,6 +111,11 @@ jobs:
           assert r["side_scalp_shell_surface_offset_base"] == 0.0015
           assert r["created_cat_ear_replacement_count"] == 4
           assert r["rounded_cat_ear_source_meshes_preserved"] is True
+          assert r["cat_ear_sources_hidden_from_render"] is True
+          assert all(r["rounded_cat_ear_metrics"][side]["rounded_outer_object"] == "V150_Rounded_Cat_Ear_Outer_" + side for side in ("L","R"))
+          assert all(r["rounded_cat_ear_metrics"][side]["rounded_inner_object"] == "V150_Rounded_Cat_Ear_Inner_" + side for side in ("L","R"))
+          assert all(r["rounded_cat_ear_metrics"][side]["tip_width_ratio"] <= 0.05 for side in ("L","R"))
+          assert r["side_scalp_shell_surface_offset_base"] == 0.0015
           assert set(r["replaced_cat_ear_source_names"]) == {"Cat_Ear_L","Cat_Ear_R","Cat_Ear_Inner_L","Cat_Ear_Inner_R"}
           assert set(r["rounded_cat_ear_metrics"]) == {"L","R"}
           assert r["created_inner_side_blend_strand_count"] == 16
