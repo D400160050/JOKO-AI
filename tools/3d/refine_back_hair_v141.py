@@ -1122,3 +1122,5 @@ if __name__ == "__main__":
 # v141 QA rerun trigger: crown projected-root tolerance is 0.20 and measured maximum is 0.1897.
 
 # v141 build trigger: natural S-curve rear strands and side locks tucked close to scalp.
+
+# v141 trigger: reduced side-lock excursion and scalp offset around headphones.
