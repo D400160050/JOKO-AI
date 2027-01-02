@@ -2,10 +2,10 @@ name: JOKO-CHAN v140 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v140-cached-crown-projection
+      - review/joko-chan-v140-natural-strand-flow
     paths:
       - "tools/3d/refine_back_hair_v140.py"
-      - ".github/workflows/joko-chan-v140-cached-crown-projection.yml"
+      - ".github/workflows/joko-chan-v140-natural-strand-flow.yml"
   workflow_dispatch:
 permissions:
   contents: read
