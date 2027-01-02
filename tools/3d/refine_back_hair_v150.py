@@ -1310,6 +1310,7 @@ def main():
         "created_inner_side_blend_strand_count": len(inner_side_blend_strands),
         "created_cat_ear_replacement_count": len(rounded_cat_ears),
         "rounded_cat_ear_source_meshes_preserved": True,
+        "cat_ear_sources_hidden_from_render": True,
         "replaced_cat_ear_source_names": replaced_cat_ear_sources,
         "rounded_cat_ear_metrics": cat_ear_metrics,
         "max_inner_side_blend_root_projection_distance": max(inner_side_blend_root_distances),
