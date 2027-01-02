@@ -2,7 +2,7 @@ name: JOKO-CHAN v142 Soft Layered Hair Candidate
 on:
   push:
     branches:
-      - review/joko-chan-v142-scalp-hugging-side-strands
+      - review/joko-chan-v142-tight-side-strands
     paths:
       - "tools/3d/refine_back_hair_v142.py"
       - ".github/workflows/joko-chan-v140-natural-strand-flow.yml"
@@ -201,3 +201,5 @@ jobs:
           retention-days: 30
 
 # v142 workflow trigger refresh for the full crown individual-strand candidate.
+
+# v142 workflow trigger: use the dedicated tight-side-strands review branch.
